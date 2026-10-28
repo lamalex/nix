@@ -88,6 +88,8 @@
       cleanup = "zap";
       autoUpdate = true;
       upgrade = true;
+      # Let self-updating apps stage updates without replacing running bundles.
+      extraEnv.HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS = "1";
     };
     global.autoUpdate = true;
 

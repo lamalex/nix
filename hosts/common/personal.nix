@@ -6,6 +6,13 @@ let
     config.allowUnfree = true;
   };
 
+  opencode = pkgsMaster.opencode.overrideAttrs (_finalAttrs: previousAttrs: {
+    # nixpkgs-master's aarch64-darwin node-modules hash is currently stale.
+    node_modules = previousAttrs.node_modules.overrideAttrs {
+      outputHash = "sha256-dIveiaiPFGSItwLyeMuPDxTE9gpvvnlTCB/+nG24qCc=";
+    };
+  });
+
   upstreamOpencode = inputs.opencode.packages.${system}.opencode.override {
     # The v2 branch's aarch64-darwin node-modules hash is currently stale.
     node_modules = inputs.opencode.packages.${system}.node_modules_updater.override {
@@ -23,7 +30,7 @@ in
   programs.rex.enable = true;
 
   environment.systemPackages = [
-    pkgsMaster.opencode
+    opencode
     opencodeV2
   ];
 
