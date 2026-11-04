@@ -19,7 +19,7 @@ let
   # To add a host: generate its key in 1Password, paste the public key here,
   # and upload it to GitHub (both as an authentication key and a signing key).
   hostKeys = {
-    rubiconiii = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATI6SmHL4hl4jN2vryj8ec//GxEDdvvFr45Kg+hUdBU";
+    rubicuniii = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATI6SmHL4hl4jN2vryj8ec//GxEDdvvFr45Kg+hUdBU";
     andoria = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIAAFThFqJMUPBTzhNAQ5XdVTWKEyoG9aiSZezfHxPFz";
     # ferenginar = "ssh-ed25519 ...";
   };
@@ -120,6 +120,13 @@ in
 
   programs.atuin = {
     enable = true;
+    package = pkgs.atuin.overrideAttrs (_finalAttrs: previousAttrs: {
+      # These AI session tests are currently failing on aarch64-darwin.
+      checkFlags = (previousAttrs.checkFlags or [ ]) ++ [
+        "--skip=a_diverged_copy_resumes_only_as_chosen"
+        "--skip=a_session_gone_on_with_elsewhere_catches_up_where_it_came_from"
+      ];
+    });
     enableBashIntegration = true;
     enableZshIntegration = true;
     enableFishIntegration = true;

@@ -39,7 +39,7 @@ Use one of the currently-defined hosts for `<host>`:
 
 - `ferenginar`
 - `andoria`
-- `rubiconiii`
+- `rubicuniii`
 
 After the first switch, run the same `darwin-rebuild` command from the repo root whenever you want to apply changes.
 
