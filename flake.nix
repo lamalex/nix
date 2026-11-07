@@ -34,7 +34,7 @@
     # overriding it changes every store path in its closure, which would throw
     # away the devenv.cachix.org cache hit and make this build pingora's Rust
     # crate tree from source (~1100 derivations) instead of a 110 MiB download.
-    devenv.url = "github:cachix/devenv/v2.3";
+    devenv.url = "github:cachix/devenv/v2.4.0";
   };
 
   outputs = inputs@{ self, nixpkgs, nix-darwin, home-manager, nix-homebrew, disko, ... }:
