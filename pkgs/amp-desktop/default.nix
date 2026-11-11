@@ -7,11 +7,11 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "amp-desktop";
-  version = "1.0-884";
+  version = "1.0-1250";
 
   src = fetchurl {
     url = "https://static.ampcode.com/mac/Amp-${finalAttrs.version}.dmg";
-    hash = "sha256-RJtnGjVoaBbG7dlt7IzpqqaGYq0Ll3dFDX0UD+GzjYQ=";
+    hash = "sha256-AjhPa/ixJfRk5Ny/WqdAe6AxYQxirxTBTH91Wbyu8bo=";
   };
 
   # Amp's DMG uses APFS, which the standard undmg hook cannot extract.
