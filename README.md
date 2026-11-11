@@ -43,6 +43,28 @@ Use one of the currently-defined hosts for `<host>`:
 
 After the first switch, run the same `darwin-rebuild` command from the repo root whenever you want to apply changes.
 
+## Amp
+
+`rubicuniii` installs pinned Amp desktop and CLI releases through
+`programs.amp`. Amp's built-in updates stay disabled because applications in
+the Nix store are immutable. `nix flake update` updates flake inputs, not the
+Amp pins.
+
+From this checkout, check for or prepare updates to both pins:
+
+```sh
+nix run path:$PWD#update-amp -- --check
+nix run path:$PWD#update-amp
+```
+
+After applying a configuration with Amp enabled, `update-amp` is also on PATH.
+The updater reads Amp's official desktop and CLI release endpoints, downloads
+and builds each newer release, and verifies its code signature, Amp signing
+identity, and version before changing `pkgs/amp-desktop/source.json` or
+`pkgs/amp-cli/source.json`. If validation fails, neither pin changes. Review
+the pin changes, run `sudo darwin-rebuild switch --flake .#rubicuniii`, then
+fully quit and reopen Amp.
+
 ## Rex
 
 Personal Macs install the pinned Rex beta app, bundled local server, and `rex`

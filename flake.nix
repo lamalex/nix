@@ -137,6 +137,7 @@
         aarch64-darwin = {
           amp-cli = darwinPkgs.callPackage ./pkgs/amp-cli { };
           amp-desktop = darwinPkgs.callPackage ./pkgs/amp-desktop { };
+          update-amp = darwinPkgs.callPackage ./pkgs/update-amp { };
           rex = darwinPkgs.callPackage ./pkgs/rex { };
           update-rex = darwinPkgs.callPackage ./pkgs/update-rex { };
         };

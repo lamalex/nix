@@ -6,13 +6,16 @@
   makeWrapper,
 }:
 
+let
+  source = lib.importJSON ./source.json;
+in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "amp-cli";
-  version = "0.0.1792872041-gb83e0b";
+  inherit (source) version;
 
   src = fetchurl {
     url = "https://static.ampcode.com/cli/${finalAttrs.version}/amp-darwin-arm64.gz";
-    hash = "sha256-0nJoxm8Wmrzgm0CE/6VSVquU/twq60Ur9mOWo95Lfes=";
+    inherit (source) hash;
   };
 
   nativeBuildInputs = [

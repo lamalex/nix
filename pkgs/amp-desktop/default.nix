@@ -5,13 +5,16 @@
   _7zip-zstd,
 }:
 
+let
+  source = lib.importJSON ./source.json;
+in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "amp-desktop";
-  version = "1.0-1250";
+  inherit (source) version;
 
   src = fetchurl {
     url = "https://static.ampcode.com/mac/Amp-${finalAttrs.version}.dmg";
-    hash = "sha256-AjhPa/ixJfRk5Ny/WqdAe6AxYQxirxTBTH91Wbyu8bo=";
+    inherit (source) hash;
   };
 
   # Amp's DMG uses APFS, which the standard undmg hook cannot extract.

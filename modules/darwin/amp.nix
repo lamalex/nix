@@ -30,6 +30,7 @@ in
     environment.systemPackages = [
       cfg.cliPackage
       cfg.desktopPackage
+      (pkgs.callPackage ../../pkgs/update-amp { })
     ];
 
     # The app lives in the immutable Nix store; updates are applied by changing
