@@ -120,13 +120,6 @@ in
 
   programs.atuin = {
     enable = true;
-    package = pkgs.atuin.overrideAttrs (_finalAttrs: previousAttrs: {
-      # These AI session tests are currently failing on aarch64-darwin.
-      checkFlags = (previousAttrs.checkFlags or [ ]) ++ [
-        "--skip=a_diverged_copy_resumes_only_as_chosen"
-        "--skip=a_session_gone_on_with_elsewhere_catches_up_where_it_came_from"
-      ];
-    });
     enableBashIntegration = true;
     enableZshIntegration = true;
     enableFishIntegration = true;
