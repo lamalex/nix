@@ -110,7 +110,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(self.pin.read_text(), "another update\n")
 
     def test_wrong_bundle_version_is_rejected_before_running_cli(self):
-        app = self.root / "Applications/Rex Beta.app/Contents"
+        app = self.root / "Applications/Rex.app/Contents"
         app.mkdir(parents=True)
         with (app / "Info.plist").open("wb") as handle:
             plistlib.dump({"CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "1504"}, handle)
@@ -118,6 +118,24 @@ class UpdateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected 0.1.0-1506"):
                 updater.verify_package(self.root, "0.1.0-1506")
         self.assertEqual(run.call_count, 2)
+
+    def test_finds_current_and_legacy_app_names(self):
+        for name in updater.APP_NAMES:
+            with self.subTest(name=name):
+                applications = self.root / "Applications"
+                applications.mkdir(exist_ok=True)
+                app = applications / name
+                app.mkdir()
+                self.assertEqual(updater.find_app(self.root), app)
+                app.rmdir()
+
+    def test_rejects_missing_or_ambiguous_app_bundle(self):
+        with self.assertRaisesRegex(ValueError, "found: none"):
+            updater.find_app(self.root)
+        for name in updater.APP_NAMES:
+            (self.root / "Applications" / name).mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "Rex.app, Rex Beta.app"):
+            updater.find_app(self.root)
 
 
 if __name__ == "__main__":

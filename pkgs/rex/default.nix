@@ -27,9 +27,24 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   installPhase = ''
     runHook preInstall
 
+    appName=""
+    for candidate in "Rex.app" "Rex Beta.app"; do
+      if [[ -d "$candidate" ]]; then
+        if [[ -n "$appName" ]]; then
+          echo "Rex DMG contains multiple supported app bundles" >&2
+          exit 1
+        fi
+        appName="$candidate"
+      fi
+    done
+    if [[ -z "$appName" ]]; then
+      echo "Rex DMG contains no supported app bundle" >&2
+      exit 1
+    fi
+
     mkdir -p "$out/Applications" "$out/bin"
-    cp -a "Rex Beta.app" "$out/Applications/"
-    ln -s "$out/Applications/Rex Beta.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex" "$out/bin/rex"
+    cp -a "$appName" "$out/Applications/"
+    ln -s "$out/Applications/$appName/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex" "$out/bin/rex"
 
     runHook postInstall
   '';

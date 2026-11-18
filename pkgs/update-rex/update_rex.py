@@ -21,6 +21,7 @@ SIGNER_REQUIREMENT = (
     'anchor apple generic and identifier "com.superlogical.rex" '
     'and certificate leaf[subject.OU] = "AG92C3PT77"'
 )
+APP_NAMES = ("Rex.app", "Rex Beta.app")
 
 
 def run(*args):
@@ -81,8 +82,17 @@ def build_candidate(root, source, temporary):
     return Path(output)
 
 
+def find_app(package):
+    apps = [package / "Applications" / name for name in APP_NAMES]
+    apps = [app for app in apps if app.is_dir()]
+    if len(apps) != 1:
+        found = ", ".join(app.name for app in apps) or "none"
+        raise ValueError(f"Expected one supported Rex app bundle, found: {found}")
+    return apps[0]
+
+
 def verify_package(package, version):
-    app = package / "Applications/Rex Beta.app"
+    app = find_app(package)
     # Verify every nested signature, then require the main app's vendor identity.
     run("/usr/bin/codesign", "--verify", "--deep", "--strict", str(app))
     run(

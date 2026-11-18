@@ -9,7 +9,7 @@ let
   opencode = pkgsMaster.opencode.overrideAttrs (_finalAttrs: previousAttrs: {
     # nixpkgs-master's aarch64-darwin node-modules hash is currently stale.
     node_modules = previousAttrs.node_modules.overrideAttrs {
-      outputHash = "sha256-6VvzodSiEko+Q9UldOJ0V4eV2Gd6JelpYNUMBnI5W/c=";
+      outputHash = "sha256-mQv7N7CZvutyXspDj1pfQi2PDFb0Shq4veRDyr34orA=";
     };
   });
 

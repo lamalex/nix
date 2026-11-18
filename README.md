@@ -67,9 +67,9 @@ fully quit and reopen Amp.
 
 ## Rex
 
-Personal Macs install the pinned Rex beta app, bundled local server, and `rex`
-CLI through `programs.rex`. Apply the host configuration as above, then open
-`Rex Beta` from Applications. Rex requires macOS 15 or newer.
+Personal Macs install the pinned Rex app, bundled local server, and `rex` CLI
+through `programs.rex`. Apply the host configuration as above, then open `Rex`
+from Applications. Rex requires macOS 15 or newer.
 
 Bash, Zsh, and Fish preserve Rex's `REX_BIN_DIR` at the front of `PATH` so
 terminals use the CLI supplied by their server. Rex works without an initial
