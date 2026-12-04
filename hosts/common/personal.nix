@@ -6,12 +6,7 @@ let
     config.allowUnfree = true;
   };
 
-  opencode = pkgsMaster.opencode.overrideAttrs (_finalAttrs: previousAttrs: {
-    # nixpkgs-master's aarch64-darwin node-modules hash is currently stale.
-    node_modules = previousAttrs.node_modules.overrideAttrs {
-      outputHash = "sha256-mQv7N7CZvutyXspDj1pfQi2PDFb0Shq4veRDyr34orA=";
-    };
-  });
+  opencode = pkgsMaster.opencode;
 
   upstreamOpencode = inputs.opencode.packages.${system}.opencode.override {
     # The v2 branch's aarch64-darwin node-modules hash is currently stale.
@@ -32,6 +27,7 @@ in
   environment.systemPackages = [
     opencode
     opencodeV2
+    pkgs.zoom-us
   ];
 
   homebrew.casks = [
