@@ -30,7 +30,7 @@ def run(*args):
     ).stdout.strip()
 
 
-def latest_release(feed):
+def latest_release(feed, release_root=RELEASE_ROOT):
     """Select a full DMG by numeric build number, regardless of feed ordering."""
     releases = []
     for item in ET.fromstring(feed).findall("./channel/item"):
@@ -39,7 +39,7 @@ def latest_release(feed):
         version = f"{short}-{build}"
         if not VERSION.fullmatch(version):
             raise ValueError(f"Unrecognized Rex release version: {version!r}")
-        url = RELEASE_ROOT + f"Rex-{version}.dmg"
+        url = release_root + f"Rex-{version}.dmg"
         if any(e.get("url") == url for e in item.findall("enclosure")):
             releases.append((int(build), version, url))
     if not releases:
@@ -122,19 +122,20 @@ def write_pin(pin, original, source):
             temporary.unlink(missing_ok=True)
 
 
-def update(root, check=False):
-    pin = root / "pkgs/rex/source.json"
+def update(root, check=False, channel="snapshot"):
+    pin = root / ("pkgs/rex/preview.json" if channel == "preview" else "pkgs/rex/source.json")
     original = pin.read_text()
     source = json.loads(original)
     current = VERSION.fullmatch(source["version"])
     if current is None:
         raise ValueError(f"Unrecognized pinned Rex version: {source['version']!r}")
+    release_root = f"https://blob.superlogical.com/public/rex-app/{channel}/"
     feed = run(
         "curl", "--fail", "--silent", "--show-error", "--location", "--compressed",
         "--proto", "=https", "--proto-redir", "=https",
-        "--connect-timeout", "15", "--max-time", "60", FEED_URL,
+        "--connect-timeout", "15", "--max-time", "60", release_root + "appcast.xml?format=xml",
     )
-    version, url = latest_release(feed)
+    version, url = latest_release(feed, release_root)
     latest = VERSION.fullmatch(version)
     if int(latest[2]) <= int(current[2]):
         print(f"Rex {source['version']} is already at or ahead of the feed's latest build.")
@@ -157,11 +158,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", nargs="?", default=".", help="flake checkout (default: current directory)")
     parser.add_argument("--check", action="store_true", help="report available updates without changing files or building")
+    parser.add_argument("--channel", choices=("snapshot", "preview"), default="snapshot", help="pin to update (default: snapshot)")
     args = parser.parse_args()
     try:
         if sys.platform != "darwin":
             raise ValueError("update-rex requires macOS for app signature verification")
-        update(find_flake(args.directory), check=args.check)
+        update(find_flake(args.directory), check=args.check, channel=args.channel)
     except (OSError, ValueError, KeyError, ET.ParseError, subprocess.CalledProcessError) as error:
         print(f"update-rex: {error}", file=sys.stderr)
         return 1

@@ -22,11 +22,15 @@ in
 {
   imports = [ ../../modules/darwin/rex.nix ];
 
-  programs.rex.enable = true;
+  programs.rex = {
+    enable = true;
+    package = pkgs.callPackage ../../pkgs/rex { sourceFile = ../../pkgs/rex/preview.json; };
+  };
 
   environment.systemPackages = [
     opencode
     opencodeV2
+    pkgs.claude-code
     pkgs.zoom-us
   ];
 

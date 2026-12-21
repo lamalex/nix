@@ -94,9 +94,14 @@ nix run path:$PWD#update-rex
 
 After applying a configuration with Rex enabled, `update-rex` is also on PATH.
 Run it from this checkout (or pass the checkout directory as an argument).
-The command reads Rex's snapshot feed, downloads the latest full DMG, builds it
+The command reads Rex's snapshot feed by default. Personal machines use the
+separate preview pin; update or check it with `update-rex --channel preview`
+(add `--check` to check without changing it). Each channel keeps its own pin.
+
+The updater downloads the latest full DMG from the selected feed, builds it
 with the flake's locked nixpkgs, and verifies the app's signatures, Superlogical
-signing identity, bundle version, and CLI before updating `pkgs/rex/source.json`.
+signing identity, bundle version, and CLI before updating the selected pin
+(`pkgs/rex/source.json` or `pkgs/rex/preview.json`).
 If validation fails, the pin stays unchanged. It does not switch the system or
 restart Rex.
 
@@ -136,6 +141,24 @@ After the first boot, join Pakled to the tailnet interactively:
 ```sh
 sudo tailscale up
 ```
+
+### Pakled Rex remote access
+
+Pakled runs a personal Rex server for `alexlauni` at boot, including when
+logged out. Rex's built-in Tailscale joins as a separate device named
+`rex-pakled`; it does not replace Pakled's existing Tailscale connection.
+After applying the NixOS configuration, sign in to that Rex device once:
+
+```sh
+rex server status
+journalctl --user -u rex
+```
+
+Open the sign-in URL shown by the status command or service log and approve
+the new device in Tailscale. The tailnet needs MagicDNS and HTTPS certificates
+enabled. In Rex on a Mac, choose **Add Remote Host…** and enter
+`https://rex-pakled.<tailnet>.ts.net` (using your tailnet's actual name).
+Only the Tailscale user who owns the Rex device can connect by default.
 
 ### Pakled GitHub Actions runner and binary cache
 

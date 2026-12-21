@@ -24,6 +24,7 @@
   users.users.${username} = {
     isNormalUser = true;
     uid = 1000;
+    linger = true;
     extraGroups = [
       "networkmanager"
       "wheel"
@@ -64,6 +65,13 @@
         homeDirectory = "/home/${username}";
       };
       imports = [ ../../../home/alexlauni.nix ];
+      services.rex = {
+        enable = true;
+        tailscale = {
+          enable = true;
+          hostname = "rex-pakled";
+        };
+      };
       programs = {
         git.settings.user = {
           name = "Alex Launi";

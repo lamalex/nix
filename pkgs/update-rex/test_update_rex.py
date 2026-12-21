@@ -54,6 +54,19 @@ class UpdateTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 updater.latest_release(feed((1506, url)))
 
+    def test_preview_uses_preview_feed_and_pin(self):
+        pin = self.pin.with_name("preview.json")
+        pin.write_text('{"channel": "preview", "version": "0.1.0-1505", "hash": "old-hash"}\n')
+        preview_root = "https://blob.superlogical.com/public/rex-app/preview/"
+        preview_feed = feed((1506, preview_root + "Rex-0.1.0-1506.dmg"))
+        with patch.object(updater, "run", return_value=preview_feed) as run:
+            updater.update(self.root, check=True, channel="preview")
+        self.assertEqual(run.call_args.args[-1], preview_root + "appcast.xml?format=xml")
+        self.assertEqual(json.loads(pin.read_text())["version"], "0.1.0-1505")
+        self.assertEqual(self.pin.read_text(), self.original)
+        with self.assertRaises(ValueError):
+            updater.latest_release(preview_feed)
+
     def test_missing_or_malformed_feed_fails(self):
         for document in ("<rss><channel/></rss>", "not XML"):
             with self.subTest(document=document), self.assertRaises((ValueError, updater.ET.ParseError)):

@@ -23,6 +23,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    rex.url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+
     nix-homebrew.url = "github:zhaofengli-wip/nix-homebrew";
 
     # Determinate Nix <-> nix-darwin integration: manages nix.enable = false,
@@ -118,6 +120,7 @@
             inputs.determinate.nixosModules.default
             disko.nixosModules.disko
             home-manager.nixosModules.home-manager
+            { home-manager.sharedModules = [ inputs.rex.homeManagerModules.default ]; }
             ./hosts/nixos/Pakled
           ];
         };

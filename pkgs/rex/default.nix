@@ -3,17 +3,18 @@
   stdenvNoCC,
   fetchurl,
   undmg,
+  sourceFile ? ./source.json,
 }:
 
 let
-  source = lib.importJSON ./source.json;
+  source = lib.importJSON sourceFile;
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "rex";
   inherit (source) version;
 
   src = fetchurl {
-    url = "https://blob.superlogical.com/public/rex-app/snapshot/Rex-${finalAttrs.version}.dmg";
+    url = "https://blob.superlogical.com/public/rex-app/${source.channel or "snapshot"}/Rex-${finalAttrs.version}.dmg";
     inherit (source) hash;
   };
 
