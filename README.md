@@ -160,6 +160,24 @@ enabled. In Rex on a Mac, choose **Add Remote Host…** and enter
 `https://rex-pakled.<tailnet>.ts.net` (using your tailnet's actual name).
 Only the Tailscale user who owns the Rex device can connect by default.
 
+### Pakled Amp runner
+
+After switching Pakled, log in once as the dedicated service user. Open the
+login URL on your own device. The service waits for the workspace directory
+so it won't try to register before login.
+
+```sh
+sudo -Hu amp-runner sh -c 'cd "$HOME" && amp login && mkdir -p workspace'
+sudo systemctl start amp-runner
+systemctl status amp-runner
+```
+
+Select `pakled` in Amp. Threads start in `/var/lib/amp-runner/workspace`,
+not your personal checkout. They run as `amp-runner`, without sudo or your
+SSH keys. Treat threads as trusted: they share the runner account, including
+its Amp credentials and Pakled's network access. No inbound port is needed.
+Update the CLI through the nixpkgs pin. Stop the service before logging out.
+
 ### Pakled GitHub Actions runner and binary cache
 
 Pakled declares one ephemeral organization runner in the `yaffle-build-farm`

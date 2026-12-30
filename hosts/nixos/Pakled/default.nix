@@ -9,6 +9,7 @@
 {
   imports = [
     ./disk-config.nix
+    ./amp-runner.nix
     ./github-actions-runner.nix
   ];
 
