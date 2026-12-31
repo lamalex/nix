@@ -108,6 +108,9 @@
     {
       darwinConfigurations = nixpkgs.lib.genAttrs darwinHosts mkDarwinConfiguration;
 
+      checks.x86_64-linux.tangled-identity =
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./tests/tangled-identity { };
+
       nixosConfigurations = {
         Pakled = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
