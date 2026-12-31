@@ -99,7 +99,7 @@ steps:
       test "$(curl -sS -o /dev/null -w '%{http_code}' '${remote}/info/refs?service=git-upload-pack')" = 401
       test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST '${remote}/git-receive-pack')" = 403
       test "$(curl -sS -o /dev/null -w '%{http_code}' '${knot}/.well-known/did.json')" = 403
-${tools ? `      /usr/local/bin/nix-store --option fallback false --realise ${tools.node} ${tools.bun} ${tools.packages}
+${tools ? `      /usr/local/bin/nix-store --option fallback false --realise ${tools.node} ${tools.bun} ${tools.packages} ${tools.temporal}
       export PATH=${tools.node}/bin:${tools.bun}/bin:$PATH
       git init -q russet
       git -C russet index-pack --stdin < source.pack
@@ -116,6 +116,14 @@ ${tools ? `      /usr/local/bin/nix-store --option fallback false --realise ${to
       bun run build
       test -s dist/index.html && test -s dist/d.html || exit 1
       node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js --ignore-pattern 'vision-demo/**' .
+      # The guest is Alpine. Use the glibc loader from the pinned Node closure.
+      TMPDIR=$(mktemp -d)
+      export TMPDIR
+      tar xzf ${tools.temporal} -C "$TMPDIR" --strip-components=1
+      server="$TMPDIR/temporal-test-server-sdk-typescript-1.26.0"
+      printf '%s\\n' '#!/bin/sh' 'exec /nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/ld-linux-x86-64.so.2 "$TMPDIR/temporal-test-server" "$@"' > "$server"
+      chmod 700 "$server"
+      bun run tsx --test --test-concurrency=4 tests/workflows.test.ts tests/domain.test.ts tests/wallet.test.ts tests/providers.test.ts tests/orders.test.ts tests/experiments.test.ts tests/stripe.test.ts tests/completeness.test.ts tests/increase.test.ts tests/checkout.test.ts tests/rate-limits.test.ts tests/recovery.test.ts tests/recurring.test.ts tests/recurring-slo.test.ts tests/cheques.test.ts tests/migrate.test.ts
       cd ..
 ` : ''}      echo "checked-out-$(git rev-parse HEAD)"
 `);
@@ -141,12 +149,14 @@ async function repoToken(lxm) {
   }, `Bearer ${await knotToken(mint, repo)}`);
   return token;
 }
+let misses = 0;
 for (let i = 0; ; i++) {
   const token = await repoToken(lxm);
   const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
-  // Spindle verifies reads from cached issuer keys and refreshes a cold DID asynchronously.
-  if (response.status === 404 && i < 5) { await sleep(2000); continue; }
+  // A private read can briefly return 404 even after earlier successful polls.
+  if (response.status === 404 && misses++ < 5) { await sleep(2000); continue; }
   assert.equal(response.status, 200, 'Private pipeline query');
+  misses = 0;
   const { pipelines } = await response.json();
   const pipeline = pipelines.find(p => p.commit === expected.commit);
   const status = pipeline?.workflows[0].status;
@@ -174,5 +184,5 @@ for (let i = 0; ; i++) {
   await sleep(2000);
 }
 console.log('Verified private Spindle workflow for the pushed commit');
-if (initial && tools) console.log('Verified offline Russet interfaces, types, property tests, build and app lint');
+if (initial && tools) console.log('Verified offline Russet interfaces, types, property tests, build, app lint, unit and Temporal workflow tests');
 console.log(initial ? 'Created private repository and Pocket record' : 'Recovered account, Pocket record and exact Git commit after reboot');

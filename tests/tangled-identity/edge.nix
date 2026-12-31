@@ -7,7 +7,12 @@
     (import ../../hosts/nixos/Pakled/tangled.nix (lib.optionalAttrs (russet != null) {
       extraRoots = builtins.attrValues russet;
       extraSources = [ "file:///srv/ci-tools" ];
-      guestMemory = 4096;
+      guest.memoryMiB = 4096;
+      # SWC probes /usr/bin/ldd before Node's runtime report. Keep Alpine's
+      # musl ldd on PATH without misidentifying Nix's glibc Node as musl.
+      guest.prepareRoot = ''
+        mv rootfs/usr/bin/ldd rootfs/bin/ldd
+      '';
     }))
     (import ../../hosts/nixos/Pakled/ingress.nix {
       address = "192.0.2.1";
@@ -16,6 +21,10 @@
     })
   ];
   services.tangledIngress.enable = true;
+  # Nested KVM runs the build, lint and Temporal suites in one offline guest.
+  containers.tangled.config = lib.mkIf (russet != null) {
+    systemd.services.spindle-executor.environment.SPINDLE_MICROVM_PIPELINES_WORKFLOW_TIMEOUT = "12m";
+  };
   systemd.services.ci-cache.serviceConfig.BindReadOnlyPaths = lib.mkIf (russet != null) [
     "/tmp/shared/tools:/srv/ci-tools"
   ];

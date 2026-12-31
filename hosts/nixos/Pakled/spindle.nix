@@ -1,10 +1,12 @@
-{ pkgs, spindlePackages, guestMemory, origin, directory, ca }:
+{ pkgs, spindlePackages, spindleGuest, origin, directory, ca }:
 
 let
+  guestMemory = spindleGuest.memoryMiB or 1536;
   bin = "${spindlePackages.spindle}/bin/spindle";
   inherit (import ../../../pkgs/tangled/spindle-guest.nix {
     inherit pkgs spindlePackages;
     memory = guestMemory;
+    prepareRoot = spindleGuest.prepareRoot or "";
     caSocket = "/run/spindle-ca.sock";
     checkoutSocket = "/run/tangled/checkout.sock";
   }) hypervisor images;

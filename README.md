@@ -312,16 +312,20 @@ interface check compares committed files against every parent before generation.
 ```
 
 The [preparation script](tests/tangled-identity/russet.sh) checks the three
-reviewed install inputs, fetches public dependencies with lifecycle scripts
-disabled, and exports a content-addressed Bun cache plus signed Node and Bun
-closures. Review the hashes and the two paths from `devenv.lock` together
-when updating dependencies. Only the disposable private repository receives
-the source pack at runtime. Spindle checks out a test commit containing the
-pack and workflow. The 4 GiB guest checks out the original Russet commit
-inside it, installs offline from the frozen lock, checks Harmon interfaces
-and TypeScript, runs the property tests, builds both web entries and lints
-the app excluding `vision-demo`. The pack compensates for Spindle's shallow
-checkout in this rehearsal. It does not migrate Russet or replace GitHub checks.
+reviewed install inputs and fetches public dependencies with lifecycle scripts
+disabled. It checks the Temporal time-skipping server archive against the
+[1.42.0 release](https://github.com/temporalio/sdk-java/releases/tag/v1.42.0)
+digest before caching it alongside the Bun packages and signed Node and Bun
+closures. When updating `devenv.lock` or `bun.lock`, review the install hashes,
+runtime paths, Node's glibc loader and the Temporal SDK cache filename together.
+
+The disposable private repository receives the source pack at runtime to
+compensate for Spindle's shallow checkout. The 4 GiB guest checks out the
+original commit, installs offline, checks Harmon interfaces and TypeScript,
+runs property tests, builds both web entries and lints the app excluding
+`vision-demo`. It then runs Russet's unit and workflow tests with Temporal
+on loopback. Only this nested VM rehearsal raises the workflow timeout to
+12 minutes. It does not migrate Russet or replace GitHub checks.
 
 #### Tailnet gateway (enabled on Pakled)
 

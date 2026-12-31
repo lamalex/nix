@@ -1,16 +1,16 @@
-{ pkgs, spindlePackages, caSocket, checkoutSocket, memory ? 1536 }:
+{ pkgs, spindlePackages, caSocket, checkoutSocket, memory ? 1536, prepareRoot ? "" }:
 
 let
   # The upstream init script exits before starting shuttle if eth0 is absent.
   # Keep loopback setup, but omit the three commands for the removed NIC.
   alpine = spindlePackages.spindle-alpine-image-ch.overrideAttrs (old: {
-    buildCommand = builtins.replaceStrings [ "mksquashfs rootfs" ] [ ''
+    buildCommand = builtins.replaceStrings [ "mksquashfs rootfs" ] [ (prepareRoot + ''
       substituteInPlace rootfs/sbin/spindle-system-init \
         --replace-fail 'busybox ip link set eth0 up' 'socat -u VSOCK-CONNECT:2:8444 - >> /etc/ssl/certs/ca-certificates.crt' \
         --replace-fail 'busybox ip addr add 10.0.3.15/24 dev eth0' 'echo "127.0.0.1 knot.jj.launi.me" >> /etc/hosts' \
         --replace-fail 'busybox ip route add default via 10.0.3.2' 'socat TCP4-LISTEN:443,bind=127.0.0.1,reuseaddr,fork VSOCK-CONNECT:2:8443 &'
       install -m755 ${pkgs.pkgsStatic.socat}/bin/socat rootfs/usr/bin/socat
-      mksquashfs rootfs'' ] old.buildCommand;
+      mksquashfs rootfs'') ] old.buildCommand;
   });
 in
 {

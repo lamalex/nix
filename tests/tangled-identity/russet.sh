@@ -25,8 +25,8 @@ export bun=/nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4
     git -C mirror cat-file blob "$revision:$file" > "$file"
   done
   sha256sum -c <<'EOF'
-bfbe11a162e67a945d2dfd3314ded92aa6b095ca8e616dc1895440b24b3954e9  package.json
-3b811d694ba8ba5537c5ff82fbce30b0711df3b779ae6bc4c59bdde7ac1005e9  bun.lock
+85a08b0150142b4f725578e721da9a50633e0a6e3a8d9b951c35ca9e7680fa96  package.json
+42ca695d8745d85648f43b50bafc1f725060d116f2a2363dee26962759d9ac08  bun.lock
 e1fd61b7505e8bf30a45b8fccabed4cadff05d66c7bdd72d3bad89cc2a682fc4  bunfig.toml
 EOF
   nix-store --realise "$bun" --option substituters https://cache.nixos.org
@@ -35,22 +35,28 @@ EOF
   # install uses the versioned directories directly.
   find .bun/install/cache -type l -delete
   tar -C .bun/install/cache --sort=name --mtime=@1 --owner=0 --group=0 -cf - . | gzip -1n > packages.tar.gz
+  # Pin the SDK's time-skipping server instead of resolving "default" in CI.
+  curl -fsSL --proto '=https' --proto-redir '=https' -o temporal.tar.gz \
+    https://temporal.download/assets/temporalio/sdk-java/releases/download/v1.42.0/temporal-test-server_1.42.0_linux_amd64.tar.gz
+  echo 'ccef8814fe9207483ffd21db3588455f85f5cbf47b53c43e66e87d7afd0fd334  temporal.tar.gz' | sha256sum -c -
   store="local?root=$PWD/staging"
   nix store add-file --store "$store" packages.tar.gz > packages.path
-  nix copy --from "$store" --to "file://$PWD/tools?compression=none" "$(cat packages.path)"
+  nix store add-file --store "$store" temporal.tar.gz > temporal.path
+  nix copy --from "$store" --to "file://$PWD/tools?compression=none" "$(cat packages.path)" "$(cat temporal.path)"
   # Preserve upstream signatures even when the build host has local builds.
   nix copy --from https://cache.nixos.org --to "file://$PWD/tools?compression=zstd" "$node" "$bun"
   nix store verify --store "file://$PWD/tools" --all --sigs-needed 1
 )
-export packages
+export packages temporal
 packages=$(cat "$RUSSET_FIXTURE/packages.path")
+temporal=$(cat "$RUSSET_FIXTURE/temporal.path")
 driver=$(nix build --no-link --print-out-paths --impure --expr '
   let
     inherit (builtins.getFlake (toString ./.)) inputs;
     pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
   in (pkgs.callPackage ./tests/tangled-identity/services.nix {
     inherit inputs;
-    russet = pkgs.lib.genAttrs [ "node" "bun" "packages" ] builtins.getEnv;
+    russet = pkgs.lib.genAttrs [ "node" "bun" "packages" "temporal" ] builtins.getEnv;
   }).driver')
 cd "$RUSSET_FIXTURE"
 "$driver/bin/nixos-test-driver"

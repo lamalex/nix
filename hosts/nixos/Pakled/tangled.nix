@@ -1,4 +1,4 @@
-{ extraRoots ? [ ], extraSources ? [ ], guestMemory ? 1536 }:
+{ extraRoots ? [ ], extraSources ? [ ], guest ? { } }:
 { inputs, pkgs, ... }:
 let
   inherit (pkgs.callPackage ../../../pkgs/ci-tools.nix { }) hello;
@@ -23,7 +23,7 @@ in
     allowedDevices = [ { node = "/dev/kvm"; modifier = "rw"; } ];
     config = {
       imports = [ ./tangled-system.nix ];
-      _module.args.guestMemory = guestMemory;
+      _module.args.spindleGuest = guest;
       _module.args.spindlePackages = inputs.tangled.packages.x86_64-linux;
     };
   };
