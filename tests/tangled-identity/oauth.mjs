@@ -4,13 +4,13 @@ import { request } from 'node:https';
 import { loginScopeFor } from '#lib/oauth-client-metadata.ts';
 import { createAuthenticatedBobbinClient } from '#lib/api/client.ts';
 
-export const origin = 'https://git.launi.me';
+export const origin = 'https://jj.launi.me';
 export const client_id = `${origin}/oauth-client-metadata.json`;
 const redirect_uri = `${origin}/oauth/callback`;
-const pocketServiceDid = 'did:web:git.launi.me';
+const pocketServiceDid = 'did:web:jj.launi.me';
 const aud = `${pocketServiceDid}#tangled_pocket`;
 const lxm = 'com.bad-example.pocket.putRecord';
-const knotAudience = 'did:web:knot.git.launi.me#tangled_knot';
+const knotAudience = 'did:web:knot.jj.launi.me#tangled_knot';
 const scope = loginScopeFor({ pocket: pocketServiceDid }).split(' ')
   .filter(s => s === 'atproto' || /^rpc:com\.bad-example\.pocket\.(put|get)Record\?/.test(s) ||
     s === 'rpc:org.tangled.repo.createRepo?aud=*' || s === 'rpc:org.tangled.git.receivePack?aud=*')

@@ -1,8 +1,8 @@
 { address, interface, testCA ? null }:
 { config, lib, pkgs, ... }:
 let
-  domain = "git.launi.me";
-  aliases = [ "index.git.launi.me" "knot.git.launi.me" "plc.git.launi.me" "id.launi.me" ];
+  domain = "jj.launi.me";
+  aliases = [ "index.jj.launi.me" "knot.jj.launi.me" "plc.jj.launi.me" "id.launi.me" ];
   names = [ domain ] ++ aliases;
   cert = "/var/lib/acme/${domain}";
   trust = if testCA == null then "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt" else testCA;

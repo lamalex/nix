@@ -10,9 +10,9 @@ import { putPocketRecord, readPocketRecord } from '#lib/api/pocket.ts';
 
 const initial = process.argv[2] === 'create';
 const pds = 'https://id.launi.me';
-const index = 'https://index.git.launi.me';
-const knot = 'https://knot.git.launi.me';
-const directory = 'https://plc.git.launi.me';
+const index = 'https://index.jj.launi.me';
+const knot = 'https://knot.jj.launi.me';
+const directory = 'https://plc.jj.launi.me';
 const account = JSON.parse(readFileSync('pilot.json'));
 
 async function wait(url) {

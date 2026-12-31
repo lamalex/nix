@@ -7,7 +7,7 @@
     (import ../../hosts/nixos/Pakled/ingress.nix {
       address = "192.0.2.1";
       interface = "eth1";
-      testCA = "/var/lib/acme/git.launi.me/ca.crt";
+      testCA = "/var/lib/acme/jj.launi.me/ca.crt";
     })
   ];
   services.tangledIngress.enable = true;
@@ -20,16 +20,16 @@
     path = [ pkgs.openssl ];
     serviceConfig = {
       Type = "oneshot";
-      StateDirectory = "acme/git.launi.me";
-      WorkingDirectory = "/var/lib/acme/git.launi.me";
+      StateDirectory = "acme/jj.launi.me";
+      WorkingDirectory = "/var/lib/acme/jj.launi.me";
     };
     script = ''
       umask 077
       openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
         -subj /CN=VM-issuer -keyout ca.key -out ca.crt -addext basicConstraints=critical,CA:TRUE
-      openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=git.launi.me \
+      openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=jj.launi.me \
         -keyout key.pem -out server.csr \
-        -addext subjectAltName=DNS:git.launi.me,DNS:index.git.launi.me,DNS:knot.git.launi.me,DNS:plc.git.launi.me,DNS:id.launi.me
+        -addext subjectAltName=DNS:jj.launi.me,DNS:index.jj.launi.me,DNS:knot.jj.launi.me,DNS:plc.jj.launi.me,DNS:id.launi.me
       openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -copy_extensions copy -days 1 -out fullchain.pem
       cp ca.crt chain.pem
       chgrp tangled-edge ca.crt chain.pem fullchain.pem key.pem

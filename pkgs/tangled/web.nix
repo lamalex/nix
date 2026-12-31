@@ -22,9 +22,9 @@ stdenvNoCC.mkDerivation (final: {
   };
   env = {
     VITE_FRONTEND_COMMIT = tangled.rev;
-    VITE_OAUTH_CLIENT_ID = "https://git.launi.me/oauth-client-metadata.json";
-    VITE_OAUTH_REDIRECT_URI = "https://git.launi.me/oauth/callback";
-    VITE_PLC_DIRECTORY_URL = "https://plc.git.launi.me";
+    VITE_OAUTH_CLIENT_ID = "https://jj.launi.me/oauth-client-metadata.json";
+    VITE_OAUTH_REDIRECT_URI = "https://jj.launi.me/oauth/callback";
+    VITE_PLC_DIRECTORY_URL = "https://plc.jj.launi.me";
     VITE_HANDLE_RESOLVER_URL = "https://id.launi.me";
   };
   buildPhase = ''

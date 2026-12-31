@@ -11,7 +11,7 @@ import { toBase58Btc } from '@atcute/multibase';
 import { putPocketRecord, readPocketRecord } from '#lib/api/pocket.ts';
 import { mainSchema as getRecord } from '#lib/api/lexicons/types/com/bad-example/pocket/getRecord.ts';
 
-const directory = 'https://plc.git.launi.me';
+const directory = 'https://plc.jj.launi.me';
 const hostname = 'id.launi.me';
 const pds = `https://${hostname}`;
 const secret = () => randomBytes(32).toString('hex');
@@ -47,8 +47,8 @@ const accounts = ['alex', 'bob'].map(name => ({
 }));
 const pocket = 'http://127.0.0.1:3001';
 const hydrant = 'http://127.0.0.1:3002';
-const bobbin = 'https://index.git.launi.me';
-const knot = 'https://knot.git.launi.me';
+const bobbin = 'https://index.jj.launi.me';
+const knot = 'https://knot.jj.launi.me';
 const masterKey = randomBytes(32).toString('base64');
 // Bobbin signs viewer sessions with a multicodec secp256k1 private key.
 const viewerKey = `z${toBase58Btc(Buffer.concat([Buffer.from([0x81, 0x26]), randomBytes(32)]))}`;
@@ -69,7 +69,7 @@ function git(args, token) {
 for (const url of [origin, directory, pds, bobbin, knot]) {
   assert.deepEqual(await resolve4(new URL(url).hostname), ['127.0.0.1']);
 }
-await assert.rejects(resolve4('unlisted.git.launi.me'));
+await assert.rejects(resolve4('unlisted.jj.launi.me'));
 
 for (const initial of [true, false]) {
   const children = [];
@@ -102,7 +102,7 @@ for (const initial of [true, false]) {
       console.log('Invite enforcement and two independent PLC registrations passed');
     }
     await start('knot-server', [], {
-      KNOT_HOSTNAME: 'knot.git.launi.me', KNOT_ADMINS: accounts[0].did, KNOT_CONTACT_EMAIL: 'admin@example.org',
+      KNOT_HOSTNAME: 'knot.jj.launi.me', KNOT_ADMINS: accounts[0].did, KNOT_CONTACT_EMAIL: 'admin@example.org',
       KNOT_LISTEN_ADDR: '127.0.0.1:5555', KNOT_SSH_LISTEN_ADDR: '127.0.0.1:2222',
       KNOT_INTERNAL_LISTEN_ADDR: '127.0.0.1:5444', KNOT_TLS_HTTP3: 'false',
       KNOT_SCAN_PATH: `${process.cwd()}/repositories`, KNOT_LFS_STORE_PATH: `${process.cwd()}/lfs`,
@@ -122,10 +122,10 @@ for (const initial of [true, false]) {
       HYDRANT_FILTER_COLLECTIONS: 'org.tangled.*', HYDRANT_API_TCP_MANAGEMENT: 'true', RUST_LOG: 'warn',
     }, `${hydrant}/health`);
     await start('bobbin', [], {
-      BOBBIN_BIND: '127.0.0.1:8090', BOBBIN_SERVICE_DID: 'did:web:index.git.launi.me',
+      BOBBIN_BIND: '127.0.0.1:8090', BOBBIN_SERVICE_DID: 'did:web:index.jj.launi.me',
       BOBBIN_PRIVATE_SYNC_PRIVATE_KEY: viewerKey, BOBBIN_PRIVATE_SYNC_SERVICE_ENDPOINT: bobbin,
       BOBBIN_SLINGSHOT_URL: hydrant, BOBBIN_HYDRANT_URL: hydrant, BOBBIN_POCKET_URL: pocket,
-      BOBBIN_POCKET_SERVICE_DID: 'did:web:git.launi.me', BOBBIN_VIEWER_ORIGINS: origin, BOBBIN_CORS_ORIGINS: origin,
+      BOBBIN_POCKET_SERVICE_DID: 'did:web:jj.launi.me', BOBBIN_VIEWER_ORIGINS: origin, BOBBIN_CORS_ORIGINS: origin,
       BOBBIN_LOG: 'warn',
     }, `${bobbin}/xrpc/org.tangled.bobbin.getCoverage`);
     // Hydrant staggers subscriptions and starts at the live tail on first boot.
@@ -173,17 +173,17 @@ for (const initial of [true, false]) {
       {}, `${pocket}/.well-known/did.json`);
     await start('bun', [`${process.env.WEB_ROOT}/build/index.js`], {
       HOST: '127.0.0.1', PORT: '18464', ORIGIN: origin, NODE_ENV: 'production', BOBBIN_URL: bobbin,
-      PRIMARY_KNOT: new URL(knot).hostname, PRIMARY_SPINDLE: 'mill.git.launi.me',
+      PRIMARY_KNOT: new URL(knot).hostname, PRIMARY_SPINDLE: 'mill.jj.launi.me',
       BLOB_URL: origin, AVATAR_URL: origin, CAMO_URL: origin, OGRE_URL: origin, ACTIVITY_URL: origin,
-      POCKET_SERVICE_DID: 'did:web:git.launi.me', DELIBERI_URL: 'https://notify.git.launi.me',
-      MIGRATOR_URL: 'https://import.git.launi.me', TANGLED_SITES_URL: 'https://sites.git.launi.me',
+      POCKET_SERVICE_DID: 'did:web:jj.launi.me', DELIBERI_URL: 'https://notify.jj.launi.me',
+      MIGRATOR_URL: 'https://import.jj.launi.me', TANGLED_SITES_URL: 'https://sites.jj.launi.me',
       HYDRANT_SUBSCRIBE_URL: 'ws://127.0.0.1:3002/subscribe', LOOKUP_CACHE_TTL_MS: '0',
     }, client_id);
     const metadata = await fetch(client_id).then(r => r.json());
     assert.equal(metadata.client_id, client_id);
     assert.deepEqual(metadata.redirect_uris, [`${origin}/oauth/callback`]);
     const webDid = await fetch(`${origin}/.well-known/did.json`).then(r => r.json());
-    assert.equal(webDid.id, 'did:web:git.launi.me');
+    assert.equal(webDid.id, 'did:web:jj.launi.me');
     assert.equal(webDid.service.find(s => s.id === '#tangled_pocket').serviceEndpoint, bobbin);
     const page = await fetch(`${origin}/oauth/callback`);
     assert.equal(page.status, 200);

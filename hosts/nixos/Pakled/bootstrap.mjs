@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const pds = 'https://id.launi.me';
-for (const url of [`${pds}/xrpc/_health`, 'https://plc.git.launi.me/_health']) {
+for (const url of [`${pds}/xrpc/_health`, 'https://plc.jj.launi.me/_health']) {
   for (let i = 0; ; i++) {
     if (await fetch(url).then(r => r.ok, () => false)) break;
     if (i >= 60) throw new Error(`Unavailable: ${url}`);

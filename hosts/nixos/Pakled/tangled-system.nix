@@ -3,10 +3,10 @@
 let
   packages = ../../../pkgs/tangled;
   inherit (pkgs.callPackage packages { }) plc pds forge hydrant pocket web;
-  origin = "https://git.launi.me";
-  index = "https://index.git.launi.me";
+  origin = "https://jj.launi.me";
+  index = "https://index.jj.launi.me";
   identity = "https://id.launi.me";
-  directory = "https://plc.git.launi.me";
+  directory = "https://plc.jj.launi.me";
   ca = "/run/tangled/root.crt";
   services = {
     plc = {
@@ -61,12 +61,12 @@ let
       after = [ "hydrant.service" "pocket.service" ];
       environment = {
         BOBBIN_BIND = "127.0.0.1:8090";
-        BOBBIN_SERVICE_DID = "did:web:index.git.launi.me";
+        BOBBIN_SERVICE_DID = "did:web:index.jj.launi.me";
         BOBBIN_PRIVATE_SYNC_SERVICE_ENDPOINT = index;
         BOBBIN_SLINGSHOT_URL = "http://127.0.0.1:3002";
         BOBBIN_HYDRANT_URL = "http://127.0.0.1:3002";
         BOBBIN_POCKET_URL = "http://127.0.0.1:3001";
-        BOBBIN_POCKET_SERVICE_DID = "did:web:git.launi.me";
+        BOBBIN_POCKET_SERVICE_DID = "did:web:jj.launi.me";
         BOBBIN_VIEWER_ORIGINS = origin;
         BOBBIN_CORS_ORIGINS = origin;
         BOBBIN_LOG = "warn";
@@ -84,7 +84,7 @@ let
       path = [ pkgs.gitMinimal ];
       preStart = "mkdir -p repositories lfs keys";
       environment = {
-        KNOT_HOSTNAME = "knot.git.launi.me";
+        KNOT_HOSTNAME = "knot.jj.launi.me";
         KNOT_CONTACT_EMAIL = "admin@example.org";
         KNOT_LISTEN_ADDR = "127.0.0.1:5555";
         KNOT_SSH_LISTEN_ADDR = "127.0.0.1:2222";
@@ -117,17 +117,17 @@ let
         ORIGIN = origin;
         NODE_ENV = "production";
         BOBBIN_URL = index;
-        PRIMARY_KNOT = "knot.git.launi.me";
-        PRIMARY_SPINDLE = "mill.git.launi.me";
+        PRIMARY_KNOT = "knot.jj.launi.me";
+        PRIMARY_SPINDLE = "mill.jj.launi.me";
         BLOB_URL = origin;
         AVATAR_URL = origin;
         CAMO_URL = origin;
         OGRE_URL = origin;
         ACTIVITY_URL = origin;
-        POCKET_SERVICE_DID = "did:web:git.launi.me";
-        DELIBERI_URL = "https://notify.git.launi.me";
-        MIGRATOR_URL = "https://import.git.launi.me";
-        TANGLED_SITES_URL = "https://sites.git.launi.me";
+        POCKET_SERVICE_DID = "did:web:jj.launi.me";
+        DELIBERI_URL = "https://notify.jj.launi.me";
+        MIGRATOR_URL = "https://import.jj.launi.me";
+        TANGLED_SITES_URL = "https://sites.jj.launi.me";
         HYDRANT_SUBSCRIBE_URL = "ws://127.0.0.1:3002/subscribe";
         LOOKUP_CACHE_TTL_MS = "0";
       };

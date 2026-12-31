@@ -51,7 +51,7 @@ testers.runNixOSTest {
             machine.fail("systemctl is-active tangled-https tangled-dns")
             machine.succeed(run + "systemctl start tangled-bootstrap")
             machine.succeed("systemctl start tangled-pin test-cert")
-            cert = "/var/lib/acme/git.launi.me"
+            cert = "/var/lib/acme/jj.launi.me"
             machine.succeed(f"mv {cert}/ca.crt {cert}/saved && cp /var/lib/tangled-ingress/upstream.crt {cert}/ca.crt")
             machine.fail("systemctl start tangled-https")
             machine.succeed(f"mv {cert}/saved {cert}/ca.crt && systemctl restart tangled-https tangled-dns")
@@ -62,21 +62,21 @@ testers.runNixOSTest {
         assert checksums == machine.succeed(run + "sh -c 'cd /var/lib/tangled-keys && sha256sum pds knot bobbin admin pilot.json'")
         machine.wait_for_unit("tangled-dns.service")
         machine.wait_for_unit("tangled-https.service")
-        client.succeed("dig +tcp +short @192.0.2.1 git.launi.me | grep -Fx 192.0.2.1")
-        machine.fail("curl -ksS --connect-timeout 2 --resolve git.launi.me:443:192.0.2.1 https://git.launi.me/")
+        client.succeed("dig +tcp +short @192.0.2.1 jj.launi.me | grep -Fx 192.0.2.1")
+        machine.fail("curl -ksS --connect-timeout 2 --resolve jj.launi.me:443:192.0.2.1 https://jj.launi.me/")
         client.wait_for_open_port(443, addr="192.0.2.1", timeout=20)
         if phase == "create":
             machine.succeed(f"cp {cert}/ca.crt /tmp/shared/ca.crt")
             client.succeed("cp /tmp/shared/ca.crt /root/")
         lan.succeed("ping -c1 198.51.100.1")
         for ip in ["198.51.100.1", "192.0.2.1"]:
-            lan.fail(f"curl -ksS --connect-timeout 2 --resolve git.launi.me:443:{ip} https://git.launi.me/")
-            lan.fail(f"dig +time=1 +tries=1 @{ip} git.launi.me")
-            lan.fail(f"dig +tcp +time=1 +tries=1 @{ip} git.launi.me")
+            lan.fail(f"curl -ksS --connect-timeout 2 --resolve jj.launi.me:443:{ip} https://jj.launi.me/")
+            lan.fail(f"dig +time=1 +tries=1 @{ip} jj.launi.me")
+            lan.fail(f"dig +tcp +time=1 +tries=1 @{ip} jj.launi.me")
         curl = "curl -sS --cacert /root/ca.crt -o /dev/null -w '%{http_code}' "
-        for url in ["id.launi.me/xrpc/com.atproto.server.createAccount", "plc.git.launi.me/did:plc:test", "index.git.launi.me/xrpc/_health"]:
+        for url in ["id.launi.me/xrpc/com.atproto.server.createAccount", "plc.jj.launi.me/did:plc:test", "index.jj.launi.me/xrpc/_health"]:
             assert client.succeed(curl + "-X POST https://" + url) == "403"
-        assert client.succeed(curl + "-H 'Host: id.launi.me' https://git.launi.me/") == "421"
+        assert client.succeed(curl + "-H 'Host: id.launi.me' https://jj.launi.me/") == "421"
         print(client.succeed("${check} " + phase, timeout=150))
         if phase == "create":
             machine.shutdown()

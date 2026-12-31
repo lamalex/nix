@@ -182,7 +182,7 @@ Update the CLI through the nixpkgs pin. Stop the service before logging out.
 
 `container@tangled` starts on boot. The container has loopback only, its own
 DNS and a private CA. The pilot uses `alex.launi.me` for the handle,
-`id.launi.me` for the PDS and `git.launi.me` for Tangled. The VM test uses
+`id.launi.me` for the PDS and `jj.launi.me` for Tangled. The VM test uses
 the [host gateway](hosts/nixos/Pakled/ingress.nix) with a test CA, an
 admitted client and a separate LAN. It does not join Tailscale, verify
 user grants or contact Let's Encrypt. Do not add a network
@@ -204,7 +204,7 @@ off. Running it again leaves the existing administrator alone.
 ```sh
 sudo nixos-container run tangled -- systemctl start tangled-bootstrap
 sudo nixos-container run tangled -- systemctl is-active plc pds hydrant pocket bobbin knot tangled-web
-sudo nixos-container run tangled -- curl -fsS --cacert /run/tangled/root.crt https://git.launi.me/oauth-client-metadata.json
+sudo nixos-container run tangled -- curl -fsS --cacert /run/tangled/root.crt https://jj.launi.me/oauth-client-metadata.json
 ```
 
 The container keeps PostgreSQL, service data, TLS state and root-only
@@ -232,7 +232,7 @@ not roll back the databases. No off-host backup is configured.
    issuance, then explicitly pin the container CA and administrator DID:
 
    ```sh
-   sudo systemctl start acme-order-renew-git.launi.me.service
+   sudo systemctl start acme-order-renew-jj.launi.me.service
    sudo systemctl start tangled-pin.service
    sudo systemctl start tangled-https.service tangled-dns.service
    ```
@@ -243,7 +243,7 @@ not roll back the databases. No off-host backup is configured.
    identity before archiving the old pin directory and repeating enrollment.
 4. From an authorized peer, query Pakled directly for the five A records and
    `_atproto.alex.launi.me` TXT over TCP and UDP. Check HTTPS with `curl --resolve`
-   and normal trust before routing `git.launi.me`, `id.launi.me` and
+   and normal trust before routing `jj.launi.me`, `id.launi.me` and
    `_atproto.alex.launi.me` to Pakled with Tailscale split DNS.
    Verify login on Mac and phone, and denial from LAN and unauthorized nodes.
    For rollback, undo those three DNS routes, stop both listeners and switch
