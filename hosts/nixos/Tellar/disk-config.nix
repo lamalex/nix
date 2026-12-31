@@ -1,10 +1,10 @@
 { ... }:
 {
-  # Boots with either BIOS or UEFI firmware. Check the device with lsblk
-  # before installing; the installer refuses a missing or USB disk.
+  # Boots with either BIOS or UEFI firmware. Pinned by serial: the internal
+  # WD Green shows up as sdb while card-reader slots take sda and sdc.
   disko.devices.disk.main = {
     type = "disk";
-    device = "/dev/sda";
+    device = "/dev/disk/by-id/ata-WDC_WD10EARX-00N0YB0_WD-WMC0T0528067";
     content = {
       type = "gpt";
       partitions = {
