@@ -5,7 +5,8 @@
   "dependencies": {
     "@atcute/atproto": "4.0.5",
     "@atcute/client": "5.1.2",
-    "@atcute/lexicons": "2.1.1"
+    "@atcute/lexicons": "2.1.1",
+    "@atcute/multibase": "1.2.5"
   },
   "overrides": {
     "@atcute/uint8array": "1.2.1",

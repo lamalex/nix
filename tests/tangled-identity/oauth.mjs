@@ -1,30 +1,24 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
-import { request } from 'node:http';
-import webMetadata, { loginScopeFor } from '#lib/oauth-client-metadata.ts';
+import { request } from 'node:https';
+import { loginScopeFor } from '#lib/oauth-client-metadata.ts';
 import { createAuthenticatedBobbinClient } from '#lib/api/client.ts';
 
-// Minimal subset of Tangled web's oauth-client-metadata.json, not a browser.
-const origin = 'https://git.example.org';
-const client_id = `${origin}/oauth-client-metadata.json`;
+export const origin = 'https://git.example.org';
+export const client_id = `${origin}/oauth-client-metadata.json`;
 const redirect_uri = `${origin}/oauth/callback`;
 const pocketServiceDid = 'did:web:git.example.org';
 const aud = `${pocketServiceDid}#tangled_pocket`;
 const lxm = 'com.bad-example.pocket.putRecord';
 const knotAudience = 'did:web:knot.example.org#tangled_knot';
-const scope = [
-  ...loginScopeFor({ pocket: pocketServiceDid }).split(' ')
-    .filter(s => s === 'atproto' || /^rpc:com\.bad-example\.pocket\.(put|get)Record\?/.test(s)),
-  ...['repo.createRepo', 'git.receivePack', 'git.uploadPack'].map(method =>
-    `rpc:org.tangled.${method}?aud=${encodeURIComponent(knotAudience)}`),
-].join(' ');
-export const metadata = {
-  ...webMetadata, client_id, client_uri: origin, redirect_uris: [redirect_uri], scope,
-};
+const scope = loginScopeFor({ pocket: pocketServiceDid }).split(' ')
+  .filter(s => s === 'atproto' || /^rpc:com\.bad-example\.pocket\.(put|get)Record\?/.test(s) ||
+    s === 'rpc:org.tangled.repo.createRepo?aud=*' || s === 'rpc:org.tangled.git.receivePack?aud=*')
+  .join(' ');
 const hash = value => createHash('sha256').update(value).digest('base64url');
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-export async function login(pds, issuer, { handle, password, did }, bobbinUrl) {
+export async function login(issuer, { handle, password, did }, bobbinUrl) {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' });
   const header = encode({ typ: 'dpop+jwt', alg: 'ES256', jwk });
@@ -39,7 +33,7 @@ export async function login(pds, issuer, { handle, password, did }, bobbinUrl) {
       const headers = { dpop: `${input}.${signature.toString('base64url')}` };
       if (token) headers.authorization = `DPoP ${token}`;
       const form = new URLSearchParams(params);
-      const response = await fetch(pds + path + (token ? `?${form}` : ''), {
+      const response = await fetch(issuer + path + (token ? `?${form}` : ''), {
         method: htm, headers, body: token ? undefined : form, redirect: 'error',
       });
       nonce = response.headers.get('dpop-nonce') ?? nonce;
@@ -69,7 +63,7 @@ export async function login(pds, issuer, { handle, password, did }, bobbinUrl) {
       cookie: Array.from(cookies, pair => pair.join('=')).join('; '),
     } : { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'cross-site' };
     const response = await new Promise((resolve, reject) => {
-      request(pds + path, { method: body ? 'POST' : 'GET', headers }, resolve)
+      request(issuer + path, { method: body ? 'POST' : 'GET', headers }, resolve)
         .on('error', reject).end(JSON.stringify(body));
     });
     for (const value of response.headers['set-cookie'] ?? []) {
@@ -90,7 +84,7 @@ export async function login(pds, issuer, { handle, password, did }, bobbinUrl) {
   assert.equal(next.origin, issuer);
   assert.equal(next.pathname, '/oauth/authorize/redirect');
   const redirect = await new Promise((resolve, reject) => {
-    request(pds + next.pathname + next.search, { headers: {
+    request(issuer + next.pathname + next.search, { headers: {
       origin: issuer, referer: issuer + authorize, 'sec-fetch-mode': 'navigate',
       'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin',
     } }, resolve).on('error', reject).end();

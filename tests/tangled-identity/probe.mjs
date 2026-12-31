@@ -3,14 +3,17 @@ import { randomBytes, createECDH } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { once } from 'node:events';
+import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { metadata, login } from './oauth.mjs';
+import { client_id, origin, login } from './oauth.mjs';
+import { resolve4 } from 'node:dns/promises';
+import { toBase58Btc } from '@atcute/multibase';
 import { putPocketRecord, readPocketRecord } from '#lib/api/pocket.ts';
 import { mainSchema as getRecord } from '#lib/api/lexicons/types/com/bad-example/pocket/getRecord.ts';
 
-const directory = 'http://127.0.0.1:2582';
-const pds = 'http://127.0.0.1:3000';
+const directory = 'https://plc.example.com';
 const hostname = 'identity.example.com';
+const pds = `https://${hostname}`;
 const secret = () => randomBytes(32).toString('hex');
 const rotation = createECDH('secp256k1');
 rotation.generateKeys();
@@ -43,9 +46,11 @@ const accounts = ['alice', 'bob'].map(name => ({
 }));
 const pocket = 'http://127.0.0.1:3001';
 const hydrant = 'http://127.0.0.1:3002';
-const bobbin = 'http://127.0.0.1:8090';
-const knot = 'http://127.0.0.1:5555';
+const bobbin = 'https://index.git.example.org';
+const knot = 'https://knot.example.org';
 const masterKey = randomBytes(32).toString('base64');
+// Bobbin signs viewer sessions with a multicodec secp256k1 private key.
+const viewerKey = `z${toBase58Btc(Buffer.concat([Buffer.from([0x81, 0x26]), randomBytes(32)]))}`;
 const collection = 'org.tangled.repo.declaration';
 const rkey = 'private-pilot';
 let record, commit;
@@ -60,6 +65,11 @@ function git(args, token) {
   return execFileSync('git', args, { env, encoding: 'utf8', timeout: 30000 }).trim();
 }
 
+for (const url of [origin, directory, pds, bobbin, knot]) {
+  assert.deepEqual(await resolve4(new URL(url).hostname), ['127.0.0.1']);
+}
+await assert.rejects(resolve4('unlisted.git.example.org'));
+
 for (const initial of [true, false]) {
   const children = [];
   async function start(exe, args, env, health) {
@@ -69,14 +79,14 @@ for (const initial of [true, false]) {
       if (await fetch(health).then(r => r.ok, () => false)) return;
       await sleep(100);
     }
-    throw new Error(`${exe} failed to start`);
+    throw new Error(`${exe} failed to start: ${health}`, { cause: await fetch(health).then(r => r.status, e => e) });
   }
   try {
     await start(process.execPath, [process.argv[2]], {
       DATABASE_URL: 'postgres://plc@127.0.0.1/plc', PORT: '2582',
     }, `${directory}/_health`);
     await start(process.execPath, ['server/index.ts'], {
-      ...settings, PILOT_CLIENT_ID: metadata.client_id, PILOT_METADATA: JSON.stringify(metadata),
+      ...settings, PILOT_CLIENT_ID: client_id,
     }, `${pds}/xrpc/_health`);
     if (initial) {
       await assert.rejects(rpc('createAccount', accounts[0]), /Invite/);
@@ -97,11 +107,10 @@ for (const initial of [true, false]) {
       KNOT_SCAN_PATH: `${process.cwd()}/repositories`, KNOT_LFS_STORE_PATH: `${process.cwd()}/lfs`,
       KNOT_SSH_HOST_KEY_FILE: `${process.cwd()}/keys/host`, KNOT_SEALED_KEY_FILE: `${process.cwd()}/keys/sealed`,
       KNOT_MASTER_KEY_ENV: 'KNOT_MASTER_KEY', KNOT_MASTER_KEY: masterKey,
-      KNOT_APPVIEW_ENDPOINT: metadata.client_uri, KNOT_GIT_OBJECT_FORMAT: 'sha1',
+      KNOT_APPVIEW_ENDPOINT: origin, KNOT_GIT_OBJECT_FORMAT: 'sha1',
       KNOT_CRAWLERS: '', KNOT_SYNC_INDEXERS: '[]', KNOT_ADMISSION: 'closed',
       KNOT_SOCIAL_FOSTER_URL: '',
-      // Only for the loopback-only build sandbox: the PLC has no external address or TLS.
-      KNOT_PLC_DIRECTORY: directory, KNOT_HTTP_REQUIRE_HTTPS: 'false', KNOT_HTTP_BLOCK_PRIVATE_ADDRESSES: 'false',
+      KNOT_PLC_DIRECTORY: directory, KNOT_HTTP_BLOCK_PRIVATE_ADDRESSES: 'false',
     }, `${knot}/xrpc/_health`);
     await start('hydrant', [], {
       HYDRANT_API_BIND: '127.0.0.1:3002', HYDRANT_DATABASE_PATH: `${process.cwd()}/hydrant.db`,
@@ -113,8 +122,9 @@ for (const initial of [true, false]) {
     }, `${hydrant}/health`);
     await start('bobbin', [], {
       BOBBIN_BIND: '127.0.0.1:8090', BOBBIN_SERVICE_DID: 'did:web:index.git.example.org',
+      BOBBIN_PRIVATE_SYNC_PRIVATE_KEY: viewerKey, BOBBIN_PRIVATE_SYNC_SERVICE_ENDPOINT: bobbin,
       BOBBIN_SLINGSHOT_URL: hydrant, BOBBIN_HYDRANT_URL: hydrant, BOBBIN_POCKET_URL: pocket,
-      BOBBIN_POCKET_SERVICE_DID: 'did:web:git.example.org', BOBBIN_VIEWER_ORIGINS: metadata.client_uri,
+      BOBBIN_POCKET_SERVICE_DID: 'did:web:git.example.org', BOBBIN_VIEWER_ORIGINS: origin, BOBBIN_CORS_ORIGINS: origin,
       BOBBIN_LOG: 'warn',
     }, `${bobbin}/xrpc/org.tangled.bobbin.getCoverage`);
     // Hydrant staggers subscriptions and starts at the live tail on first boot.
@@ -160,7 +170,67 @@ for (const initial of [true, false]) {
     await start('pocket', ['--db', 'pocket.sqlite', '--addr', '127.0.0.1:3001',
       '--domain', 'pocket.example.org', '--minidoc-url', `${bobbin}/xrpc/blue.microcosm.identity.resolveMiniDoc`],
       {}, `${pocket}/.well-known/did.json`);
-    const { client: alice, knotToken } = await login(pds, `https://${hostname}`, accounts[0], bobbin);
+    await start('bun', [`${process.env.WEB_ROOT}/build/index.js`], {
+      HOST: '127.0.0.1', PORT: '18464', ORIGIN: origin, NODE_ENV: 'production', BOBBIN_URL: bobbin,
+      PRIMARY_KNOT: new URL(knot).hostname, PRIMARY_SPINDLE: 'mill.git.example.org',
+      BLOB_URL: origin, AVATAR_URL: origin, CAMO_URL: origin, OGRE_URL: origin, ACTIVITY_URL: origin,
+      POCKET_SERVICE_DID: 'did:web:git.example.org', DELIBERI_URL: 'https://notify.git.example.org',
+      MIGRATOR_URL: 'https://import.git.example.org', TANGLED_SITES_URL: 'https://sites.git.example.org',
+      HYDRANT_SUBSCRIBE_URL: 'ws://127.0.0.1:3002/subscribe', LOOKUP_CACHE_TTL_MS: '0',
+    }, client_id);
+    const metadata = await fetch(client_id).then(r => r.json());
+    assert.equal(metadata.client_id, client_id);
+    assert.deepEqual(metadata.redirect_uris, [`${origin}/oauth/callback`]);
+    const webDid = await fetch(`${origin}/.well-known/did.json`).then(r => r.json());
+    assert.equal(webDid.id, 'did:web:git.example.org');
+    assert.equal(webDid.service.find(s => s.id === '#tangled_pocket').serviceEndpoint, bobbin);
+    const page = await fetch(`${origin}/oauth/callback`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /_app\/immutable/);
+    console.log('Private DNS, HTTPS, Tangled web callback and Pocket discovery verified');
+    if (initial) {
+      const { chromium } = createRequire(`${process.env.WEB_ROOT}/package.json`)('playwright');
+      const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+      try {
+        const tab = await browser.newPage();
+        tab.setDefaultTimeout(15000);
+        const unexpected = new Set();
+        tab.on('request', req => {
+          const url = new URL(req.url());
+          if (![origin, pds, directory, bobbin, knot].includes(url.origin)) unexpected.add(url.origin);
+        });
+        const errors = [];
+        let timelineLoaded = false;
+        tab.on('pageerror', err => errors.push(err.name));
+        tab.on('response', res => {
+          if (res.ok() && res.url().split('?')[0] === `${bobbin}/xrpc/org.tangled.feed.getTimeline`) timelineLoaded = true;
+          if (res.status() >= 500) errors.push(`${res.status()} ${new URL(res.url()).pathname}`);
+        });
+        await tab.goto(`${origin}/login`, { waitUntil: 'networkidle' });
+        const handle = tab.getByLabel('Handle', { exact: true });
+        await handle.fill(accounts[0].handle);
+        await handle.press('Enter');
+        const password = tab.locator('input[type=password]');
+        await password.waitFor();
+        assert.equal(new URL(tab.url()).origin, pds);
+        await password.fill(accounts[0].password);
+        await tab.getByRole('button', { name: 'Sign in', exact: true }).click();
+        await tab.getByRole('button', { name: 'Authorize', exact: true }).click();
+        await tab.waitForURL(url => url.origin === origin && !url.pathname.startsWith('/oauth'));
+        await tab.waitForFunction(did => localStorage.getItem('tangled.currentDid') === did &&
+          localStorage.getItem(`atcute-oauth:sessions:${did}`) !== null, accounts[0].did);
+        await tab.waitForLoadState('networkidle');
+        assert.deepEqual([...unexpected], []);
+        assert.deepEqual(errors, []);
+        assert.ok(timelineLoaded, 'Expected a successful timeline response from Bobbin');
+        const cookies = await tab.context().cookies(bobbin);
+        assert.ok(cookies.some(c => c.name === '__Host-tangled.api.viewer' && c.secure && c.httpOnly));
+        console.log('Chromium verified private Tangled login, account session and Bobbin viewer cookie');
+      } finally {
+        await browser.close();
+      }
+    }
+    const { client: alice, knotToken } = await login(pds, accounts[0], bobbin);
     if (initial) {
       assert.equal(await readPocketRecord(alice, collection, rkey), null);
       const method = 'org.tangled.repo.createRepo';
@@ -185,12 +255,13 @@ for (const initial of [true, false]) {
     assert.equal(doc.id, record.repo);
     const remote = `${knot}/${record.repo}`;
     const dest = initial ? 'clone' : 'restored';
-    git(['clone', '-q', remote, dest], await knotToken('org.tangled.git.uploadPack'));
+    // Tangled web requests receivePack, which Knot also accepts for reads.
+    git(['clone', '-q', remote, dest], await knotToken('org.tangled.git.receivePack'));
     assert.equal(git(['-C', dest, 'rev-parse', 'HEAD']), commit);
-    const { client: bob, knotToken: bobToken } = await login(pds, `https://${hostname}`, accounts[1], bobbin);
+    const { client: bob, knotToken: bobToken } = await login(pds, accounts[1], bobbin);
     const refs = `${remote}/info/refs?service=git-upload-pack`;
     assert.equal((await fetch(refs)).status, 401);
-    const stranger = await fetch(refs, { headers: { authorization: `Bearer ${await bobToken('org.tangled.git.uploadPack')}` } });
+    const stranger = await fetch(refs, { headers: { authorization: `Bearer ${await bobToken('org.tangled.git.receivePack')}` } });
     assert.equal(stranger.status, 404);
     console.log('Knot clone matched pushed SHA-1; anonymous and nonmember Git reads denied');
     assert.equal(await readPocketRecord(bob, collection, rkey), null);
