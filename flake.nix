@@ -108,6 +108,9 @@
     {
       darwinConfigurations = nixpkgs.lib.genAttrs darwinHosts mkDarwinConfiguration;
 
+      checks.x86_64-linux.tailnet = self.packages.x86_64-linux.tailnet.tests;
+      checks.aarch64-darwin.tailnet = self.packages.aarch64-darwin.tailnet.tests;
+
       checks.x86_64-linux.tangled-identity =
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./tests/tangled-identity { };
       checks.x86_64-linux.tangled-services =
@@ -143,6 +146,7 @@
 
       packages = {
         aarch64-darwin = {
+          tailnet = darwinPkgs.callPackage ./pkgs/tailnet { };
           amp-cli = darwinPkgs.callPackage ./pkgs/amp-cli { };
           amp-desktop = darwinPkgs.callPackage ./pkgs/amp-desktop { };
           update-amp = darwinPkgs.callPackage ./pkgs/update-amp { };
@@ -150,6 +154,7 @@
           update-rex = darwinPkgs.callPackage ./pkgs/update-rex { };
         };
 
+        x86_64-linux.tailnet = nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/tailnet { };
         x86_64-linux.pakled-iso =
           self.nixosConfigurations.pakled-installer.config.system.build.isoImage;
       };

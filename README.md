@@ -142,6 +142,43 @@ After the first boot, join Pakled to the tailnet interactively:
 sudo tailscale up
 ```
 
+### Tailnet policy
+
+Edit [the complete policy](pkgs/tailnet/policy.nix) here, independently of
+host activation. Neither rebuilding a host nor running flake checks changes
+the tailnet. DNS, device enrollment and credentials are managed separately.
+
+Use the [Alchemy provider](infra/tailscale/README.md) for stateful adoption
+and drift protection. The standalone commands below are an alternative;
+do not use both writers on the same tailnet.
+
+```sh
+nix build --no-link .#checks.x86_64-linux.tailnet  # or aarch64-darwin
+nix run .#tailnet
+```
+
+For the second command, supply `TAILSCALE_POLICY_OAUTH_ID_AND_SECRET` at
+runtime as `client-ID:client-secret` from a secret manager. Use only
+`policy_file:read`, `devices:core:read` and `devices:posture_attributes:read`.
+The command resolves the named hosts, runs Tailscale's policy tests and
+prints the live diff. Keep that output private. Every untagged node owned
+by the login inherits its grants, including future enrollments.
+
+Before cutover, confirm independent recovery access, save a private copy of
+the current policy and ensure no other automation writes it. Planning exits
+nonzero while any retired enrollment remains without the sole tag
+`tag:retired`. Remove those enrollments separately or provision that tag
+before assigning it. The check uses SHA-256 of the API's `nodeId` (no newline),
+not the device name. Tagging changes ownership; this command never tags nodes.
+
+Only after reviewing the diff, use `nix run .#tailnet -- --apply PLAN_ID`
+with the printed ID and a separate `TAILSCALE_POLICY_WRITE_OAUTH_ID_AND_SECRET`
+(`policy_file`, `devices:core:read`, `devices:posture_attributes`). This
+replaces the whole policy, including any console-only rules and comments.
+It revalidates, rejects stale plans, uses `If-Match` and checks the saved
+policy. Verify SSH and Rex from a second client before enabling ingress.
+For recovery, restore the saved policy in the Tailscale console.
+
 ### Pakled Rex remote access
 
 Pakled runs a personal Rex server for `alexlauni` at boot, including when

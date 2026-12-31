@@ -1,0 +1,25 @@
+{
+  "name": "tailnet-preview",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dns:plan": "DO_NOT_TRACK=1 alchemy plan dns.run.ts --stage dns --adopt --no-input",
+    "dns:adopt": "DO_NOT_TRACK=1 TAILSCALE_DNS_SINGLE_WRITER= TAILSCALE_DNS_APPROVED_PLAN= alchemy deploy dns.run.ts --stage dns --adopt --no-input --yes",
+    "dns:apply": "DO_NOT_TRACK=1 alchemy deploy dns.run.ts --stage dns --no-input --yes",
+    "plan": "DO_NOT_TRACK=1 alchemy plan --stage policy --adopt --no-input",
+    "adopt": "DO_NOT_TRACK=1 TAILSCALE_APPROVED_PLAN= TAILSCALE_POLICY_WRITE_OAUTH_ID_AND_SECRET= alchemy deploy --stage policy --adopt --no-input --yes",
+    "apply": "DO_NOT_TRACK=1 alchemy deploy --stage policy --no-input --yes",
+    "check": "tsc --noEmit --strict --skipLibCheck --module preserve --target esnext --types bun *.ts"
+  },
+  "dependencies": {
+    "@distilled.cloud/tailscale": "1.0.0-rc.25",
+    "@effect/platform-bun": "4.2.3",
+    "@effect/platform-node": "4.2.3",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.3"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}
