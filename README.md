@@ -421,10 +421,8 @@ sudo install -m 644 ssh_host_mldsa44_ed25519_key-cert.pub /etc/ssh/
 sudo systemctl reload sshd
 ```
 
-Pakled offers its Ed25519 host key while the Macs still pin it. Switch
-Pakled, install its certificate (`-n pakled,192.168.18.38,100.121.105.37`),
-commit the host CA and switch both Macs. After `ssh pakled` works from each,
-set `launi.ssh.ed25519HostKey = false` and switch Pakled again.
+Pakled's certificate names `pakled,192.168.18.38,100.121.105.37`. Re-sign
+host certificates before they expire.
 
 ### Pakled GitHub Actions runner and binary cache
 

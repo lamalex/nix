@@ -19,11 +19,6 @@ in
       type = lib.types.listOf lib.types.str;
       description = "Ed25519 login keys from 1Password, accepted until it holds ML-DSA keys.";
     };
-    ed25519HostKey = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Keep offering the Ed25519 host key, for clients that still pin it.";
-    };
   };
 
   config = {
@@ -34,8 +29,7 @@ in
 
     services.openssh = {
       enable = true;
-      hostKeys = [ { type = "mldsa44-ed25519"; path = hostKey; } ]
-        ++ lib.optional cfg.ed25519HostKey { type = "ed25519"; path = "/etc/ssh/ssh_host_ed25519_key"; };
+      hostKeys = [ { type = "mldsa44-ed25519"; path = hostKey; } ];
       settings = {
         PasswordAuthentication = false;
         KbdInteractiveAuthentication = false;
@@ -45,8 +39,7 @@ in
           ([ "ssh-mldsa44-ed25519-cert" ] ++ lib.optional (cfg.userKeys != [ ]) "ssh-ed25519");
         # The plain key lets a new host be reached once, by fingerprint, to
         # sign its certificate. Clients pin the host CA and require the cert.
-        HostKeyAlgorithms = lib.concatStringsSep ","
-          ([ "ssh-mldsa44-ed25519-cert" "ssh-mldsa44-ed25519" ] ++ lib.optional cfg.ed25519HostKey "ssh-ed25519");
+        HostKeyAlgorithms = "ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
       };
       extraConfig = ''
         HostCertificate ${hostKey}-cert.pub

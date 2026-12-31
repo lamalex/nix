@@ -12,8 +12,4 @@
   services.tangledIngress.enable = true;
 
   boot.loader.grub.enable = true;
-
-  # The Macs pin this key until they trust the host CA. Remove after both
-  # connect with Pakled's host certificate.
-  launi.ssh.ed25519HostKey = true;
 }
