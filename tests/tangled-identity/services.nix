@@ -100,7 +100,11 @@ testers.runNixOSTest {
         assert client.succeed(curl + "-H 'Host: id.launi.me' https://jj.launi.me/") == "421"
         machine.wait_until_succeeds(run + "journalctl -b -u spindle-executor | grep 'connected to mill'", timeout=60)
         client.succeed("curl -fsS --cacert /root/ca.crt https://mill.jj.launi.me/xrpc/org.tangled.spindle.describeSpindle | grep -F did:web:mill.jj.launi.me")
-        assert client.succeed(curl + "https://mill.jj.launi.me/mill") == "403"
+        # Only the executor handshake reaches Spindle, which authenticates before upgrading.
+        mill = "https://mill.jj.launi.me/mill"
+        assert client.succeed(curl + mill) == "401"
+        assert client.succeed(curl + "-X POST " + mill) == "403"
+        assert client.succeed(curl + mill + "/other") == "403"
         print(client.succeed("${check} " + phase, timeout=${if russet == null then "240" else "900"}))
         if phase == "create":
             machine.shutdown()
