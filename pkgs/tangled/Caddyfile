@@ -6,7 +6,7 @@
     default_bind 127.0.0.1
 }
 jj.launi.me {
-    header Content-Security-Policy "img-src 'self' data: blob: https://index.jj.launi.me https://id.launi.me; connect-src 'self' https://index.jj.launi.me https://id.launi.me https://plc.jj.launi.me https://knot.jj.launi.me"
+    header Content-Security-Policy "img-src 'self' data: blob: https://index.jj.launi.me https://id.launi.me; connect-src 'self' https://index.jj.launi.me https://id.launi.me https://plc.jj.launi.me https://knot.jj.launi.me https://mill.jj.launi.me wss://mill.jj.launi.me"
     reverse_proxy 127.0.0.1:18464
 }
 id.launi.me {
@@ -22,4 +22,7 @@ index.jj.launi.me {
 }
 knot.jj.launi.me {
     reverse_proxy 127.0.0.1:5555
+}
+mill.jj.launi.me {
+    reverse_proxy 127.0.0.1:6555
 }

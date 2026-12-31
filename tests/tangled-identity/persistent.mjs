@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { randomBytes } from 'node:crypto';
 import { resolveTxt } from 'node:dns/promises';
@@ -48,10 +48,19 @@ const name = 'persistent';
 const expected = initial ? {} : JSON.parse(readFileSync('expected.json'));
 if (initial) {
   const method = 'org.tangled.repo.createRepo';
-  const { did } = await post(`${knot}/xrpc/${method}`, { name, private: true, defaultBranch: 'main' },
-    `Bearer ${await knotToken(method)}`);
+  const { did } = await post(`${knot}/xrpc/${method}`, {
+    name, private: true, defaultBranch: 'main', spindle: 'did:web:mill.jj.launi.me',
+  }, `Bearer ${await knotToken(method)}`);
   expected.record = { $type: collection, repo: did, createdAt: new Date().toISOString() };
   await putPocketRecord(client, collection, name, expected.record);
+  // Private declarations live in Pocket, so the owner must notify the mill directly.
+  const declare = 'org.tangled.ci.declareRepo';
+  const response = await fetch(`https://mill.jj.launi.me/xrpc/${declare}`, {
+    method: 'POST', headers: { 'content-type': 'application/json',
+      authorization: `Bearer ${await knotToken(declare, 'did:web:mill.jj.launi.me')}` },
+    body: JSON.stringify({ repo: did }),
+  });
+  assert.equal(response.status, 200, 'Spindle declaration');
 }
 assert.deepEqual(await readPocketRecord(client, collection, name), expected.record);
 const remote = `${knot}/${expected.record.repo}`;
@@ -64,7 +73,34 @@ function git(...args) {
 if (initial) {
   git('init', '-q', '-b', 'main', 'work');
   writeFileSync('work/blob', randomBytes(2 * 1024 * 1024));
-  git('-C', 'work', 'add', 'blob');
+  mkdirSync('work/.tangled/workflows', { recursive: true });
+  writeFileSync('work/.tangled/workflows/smoke.yml', `
+when:
+  - event: push
+    branch: main
+engine: microvm
+image: alpine
+steps:
+  - name: private checkout
+    command: |
+      set -eu
+      test -f /etc/alpine-release
+      test ! -e /run/docker.sock
+      test ! -e /var/lib/tangled-keys
+      test "$(ls /sys/class/net)" = lo
+      test ! -e ${process.env.CI_HELLO}
+      /usr/local/bin/nix-store --option fallback false --realise ${process.env.CI_HELLO}
+      test "$(${process.env.CI_HELLO}/bin/hello)" = 'Hello, world!'
+      test -z "\${TANGLED_CLONE_TOKEN:-}"
+      test -z "$(git config --local --get-regexp 'extraheader|credential' || true)"
+      test "$(git remote get-url origin)" = '${remote}'
+      test "$(git hash-object blob)" = "$(git rev-parse HEAD:blob)"
+      test "$(curl -sS -o /dev/null -w '%{http_code}' '${remote}/info/refs?service=git-upload-pack')" = 401
+      test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST '${remote}/git-receive-pack')" = 403
+      test "$(curl -sS -o /dev/null -w '%{http_code}' '${knot}/.well-known/did.json')" = 403
+      echo "checked-out-$(git rev-parse HEAD)"
+`);
+  git('-C', 'work', 'add', 'blob', '.tangled/workflows/smoke.yml');
   git('-C', 'work', '-c', 'user.email=pilot@example.com', '-c', 'user.name=Pilot', 'commit', '-qm', 'Pilot');
   git('-C', 'work', 'push', '-q', remote, 'main');
   expected.commit = git('-C', 'work', 'rev-parse', 'HEAD');
@@ -74,4 +110,49 @@ if (initial) {
   assert.equal(git('-C', 'restored', 'rev-parse', 'HEAD'), expected.commit);
   assert.equal((await fetch(`${remote}/info/refs?service=git-upload-pack`)).status, 401);
 }
+const repo = expected.record.repo;
+const lxm = 'org.tangled.ci.queryPipelines';
+const url = `https://mill.jj.launi.me/xrpc/${lxm}?repo=${repo}`;
+const anonymous = await fetch(url);
+assert.ok([401, 403, 404].includes(anonymous.status));
+async function repoToken(lxm) {
+  const mint = 'org.tangled.repo.mintToken';
+  const { token } = await post(`${knot}/xrpc/${mint}`, {
+    repo, aud: 'did:web:mill.jj.launi.me', lxm, exp: Math.floor(Date.now() / 1000) + 55,
+  }, `Bearer ${await knotToken(mint, repo)}`);
+  return token;
+}
+for (let i = 0; ; i++) {
+  const token = await repoToken(lxm);
+  const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  // Spindle verifies reads from cached issuer keys and refreshes a cold DID asynchronously.
+  if (response.status === 404 && i < 5) { await sleep(2000); continue; }
+  assert.equal(response.status, 200, 'Private pipeline query');
+  const { pipelines } = await response.json();
+  const pipeline = pipelines.find(p => p.commit === expected.commit);
+  const status = pipeline?.workflows[0].status;
+  if (status === 'success') {
+    const logs = 'org.tangled.ci.subscribePipelineLogs';
+    const socket = new WebSocket(`wss://mill.jj.launi.me/xrpc/${logs}?repo=${repo}&pipeline=${pipeline.id}`,
+      ['tangled.token', await repoToken(logs)]);
+    socket.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => socket.close(), 15000);
+      socket.onmessage = ({ data }) => {
+        if (Buffer.from(data).includes(`checked-out-${expected.commit}`)) {
+          resolve();
+          socket.close();
+        }
+      };
+      socket.onclose = () => {
+        clearTimeout(timeout);
+        reject(new Error('Missing guest output in private log replay'));
+      };
+    });
+    break;
+  }
+  assert.ok(i < 45 && (!pipeline || ['pending', 'running'].includes(status)), `Spindle: ${status}`);
+  await sleep(2000);
+}
+console.log('Verified private Spindle workflow for the pushed commit');
 console.log(initial ? 'Created private repository and Pocket record' : 'Recovered account, Pocket record and exact Git commit after reboot');

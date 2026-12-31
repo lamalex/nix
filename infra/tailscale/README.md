@@ -59,7 +59,7 @@ After drift, inspect the live routes and archive state before fresh adoption.
 does not document conditional DNS writes. A concurrent change to the same suffix
 after the final read can be lost. A single-writer confirmation is not a lock.
 
-Before cutover, save the existing routes and verify Pakled answers the five
+Before cutover, save the existing routes and verify Pakled answers the six
 hostnames and handle TXT directly over TCP and UDP from an authorized client.
 Only after separate approval and excluding other writers, supply the reviewed
 `TAILSCALE_DNS_APPROVED_PLAN`, `TAILSCALE_DNS_SINGLE_WRITER=confirmed` and a

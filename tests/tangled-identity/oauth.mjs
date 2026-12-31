@@ -13,7 +13,8 @@ const lxm = 'com.bad-example.pocket.putRecord';
 const knotAudience = 'did:web:knot.jj.launi.me#tangled_knot';
 const scope = loginScopeFor({ pocket: pocketServiceDid }).split(' ')
   .filter(s => s === 'atproto' || /^rpc:com\.bad-example\.pocket\.(put|get)Record\?/.test(s) ||
-    s === 'rpc:org.tangled.repo.createRepo?aud=*' || s === 'rpc:org.tangled.git.receivePack?aud=*')
+    s === 'rpc:org.tangled.repo.createRepo?aud=*' || s === 'rpc:org.tangled.git.receivePack?aud=*' ||
+    s === 'rpc:org.tangled.repo.mintToken?aud=*' || s === 'rpc:org.tangled.ci.declareRepo?aud=*')
   .join(' ');
 const hash = value => createHash('sha256').update(value).digest('base64url');
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -124,8 +125,8 @@ export async function login(issuer, { handle, password, did }, bobbinUrl) {
   });
   return {
     client,
-    async knotToken(lxm) {
-      const { token } = await exchange(service, { aud: knotAudience, lxm }, refreshed.access_token);
+    async knotToken(lxm, aud = knotAudience) {
+      const { token } = await exchange(service, { aud, lxm }, refreshed.access_token);
       return token;
     },
   };

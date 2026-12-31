@@ -226,10 +226,11 @@ user grants or contact Let's Encrypt. Do not add a network
 interface or forward ports into the container: the pilot allows
 local addresses for Knot and Hydrant. Use synthetic accounts and data only.
 
-On a Linux builder with KVM, rehearse first boot and recovery without
+On a Linux builder with nested KVM, rehearse first boot and recovery without
 activating anything on the host:
 
 ```sh
+nix build --no-link -L .#checks.x86_64-linux.ci-cache
 nix build --no-link -L .#checks.x86_64-linux.tangled-services
 ```
 
@@ -240,7 +241,7 @@ off. Running it again leaves the existing administrator alone.
 
 ```sh
 sudo nixos-container run tangled -- systemctl start tangled-bootstrap
-sudo nixos-container run tangled -- systemctl is-active plc pds hydrant pocket bobbin knot tangled-web
+sudo nixos-container run tangled -- systemctl is-active plc pds hydrant pocket bobbin knot tangled-web spindle spindle-executor
 sudo nixos-container run tangled -- curl -fsS --cacert /run/tangled/root.crt https://jj.launi.me/oauth-client-metadata.json
 ```
 
@@ -250,6 +251,46 @@ The container keeps PostgreSQL, service data, TLS state and root-only
 Stop `container@tangled` before taking a consistent, encrypted copy of the
 whole container root. Restore data and keys together. Rolling back NixOS does
 not roll back the databases. No off-host backup is configured.
+
+#### Spindle pilot
+
+The closed mill at `did:web:mill.jj.launi.me` uses the existing Knot admin.
+The executor connects over loopback. Only the executor needs KVM; the mill
+and executor share a Unix account for private log storage. The guest gets
+only loopback and no Docker socket. One job runs at a time with two vCPUs
+and 1536 MiB. Cloud workers are not configured.
+
+Use `engine: microvm` and `image: alpine`. Leave `clone` unset for a shallow
+checkout of the pushed commit. For a trusted push, Spindle supplies a temporary
+repository token to Git during checkout only. The guest verifies Knot's TLS
+certificate using the container's public CA. Two VM socket ports provide the
+CA and a dedicated Git read listener. Neither grants general network access.
+Workflow steps cannot use the clone token for later fetches. Git LFS and
+external submodules are outside this pilot. Use `clone: { skip: true }` for
+jobs that do not need source files.
+
+On an existing installation do not bootstrap or pin again. The certificate
+must cover `mill.jj.launi.me` before HTTPS can start with the new config.
+The existing `jj.launi.me` split DNS suffix includes the mill.
+
+#### Native Nix cache
+
+Pakled seeds GNU Hello from [pinned upstream files](pkgs/ci-tools.nix) at
+system build time. `ci-cache.service` imports the requested store paths into
+an isolated store, verifies signatures against the NixOS cache key, and
+atomically selects a verified binary cache under `/var/lib/ci-cache/public`.
+Rebooting checks the existing generation without contacting peers. Old
+generations remain on disk. The Tangled container mounts the published
+directory read-only. Guests read it through Spindle's VSOCK proxy, without
+access to peer addresses, the host store or a signing key.
+
+[The three-VM test](tests/ci-cache.nix) shows how to configure separate
+publishers and a worker using [the cache module](modules/nixos/ci-cache.nix).
+`roots` are exact store paths; `sources` are operator-selected Nix caches.
+Omitting `peer` disables serving on the host, as on Pakled. Only enable it
+on a private interface after restricting TCP 5050 to enrolled readers. The
+static HTTP listener relies on the overlay for encryption and authentication.
+The test network models that boundary without changing Tailscale policy.
 
 #### Tailnet gateway (enabled on Pakled)
 
@@ -267,7 +308,7 @@ Do not repeat bootstrap or pinning on an enrolled host.
    on Pakled, owned by root, mode 0600, outside Git and the Nix store.
    Enabling `services.tangledIngress.enable` and switching accepts Let's
    Encrypt's terms, publishes temporary DNS-01 TXT records and discloses the
-   five certificate names in public transparency logs. No public A/AAAA or
+   six certificate names in public transparency logs. No public A/AAAA or
    inbound HTTP is required. Renewal uses public DNS and restarts HTTPS.
 3. After the approved switch and container bootstrap, check certificate
    issuance, then explicitly pin the container CA and administrator DID:
@@ -279,10 +320,10 @@ Do not repeat bootstrap or pinning on an enrolled host.
    ```
 
    Both listeners start on subsequent boots. HTTPS requires a trusted chain
-   covering all five names. The pin under `/var/lib/tangled-ingress` survives
+   covering all six names. The pin under `/var/lib/tangled-ingress` survives
    restarts. If the CA or DID changes, stop both listeners and verify the new
    identity before archiving the old pin directory and repeating enrollment.
-4. From an authorized peer, query Pakled directly for the five A records and
+4. From an authorized peer, query Pakled directly for the six A records and
    `_atproto.alex.launi.me` TXT over TCP and UDP. Check HTTPS with `curl --resolve`
    and normal trust before routing `jj.launi.me`, `id.launi.me` and
    `_atproto.alex.launi.me` to Pakled with Tailscale split DNS.

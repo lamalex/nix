@@ -21,7 +21,7 @@ let
     cargoBuildType = "debug";
     CARGO_PROFILE_DEV_DEBUG = 0;
     CARGO_PROFILE_DEV_OPT_LEVEL = 0;
-    cargoBuildFlags = [ "--bin" "hydrant" "--no-default-features" "--features" "indexer_stream,firehose-diagnostics" ];
+    cargoBuildFlags = [ "--bin" "hydrant" "--no-default-features" "--features" "indexer_stream,jetstream,firehose-diagnostics" ];
     # Resolve handles only via the real local PDS,
     # skipping DNS, HTTPS discovery and the hardcoded Bluesky fallback.
     postPatch = ''

@@ -1,13 +1,15 @@
-{ pkgs, callPackage, testers }:
+{ pkgs, callPackage, testers, inputs }:
 
 let
   inherit (callPackage ../../pkgs/tangled { }) tangled web;
+  inherit (callPackage ../../pkgs/ci-tools.nix { }) hello;
   probe = callPackage ./web { inherit tangled; entry = "persistent.mjs"; };
   check = pkgs.writeShellScript "check-tangled" ''
     set -eu
     export PATH=${pkgs.lib.makeBinPath [ pkgs.gitMinimal pkgs.nodejs_24 pkgs.nssTools ]}:$PATH
     export NODE_EXTRA_CA_CERTS=/root/ca.crt GIT_SSL_CAINFO=/root/ca.crt
     export WEB_ROOT=${web} CHROMIUM=${pkgs.chromium}/bin/chromium HOME=/root
+    export CI_HELLO=${hello.path}
     cd /root
     umask 077
     if [ "$1" = create ]; then
@@ -21,7 +23,10 @@ let
 in
 testers.runNixOSTest {
   name = "tangled-services";
-  nodes.machine = ./edge.nix;
+  nodes.machine = {
+    imports = [ ./edge.nix ];
+    _module.args.inputs = inputs;
+  };
   nodes.client = {
     virtualisation = { memorySize = 2048; cores = 2; vlans = [ 1 ]; };
     networking.interfaces.eth1.ipv4.addresses = [ { address = "192.0.2.2"; prefixLength = 24; } ];
@@ -77,7 +82,10 @@ testers.runNixOSTest {
         for url in ["id.launi.me/xrpc/com.atproto.server.createAccount", "plc.jj.launi.me/did:plc:test", "index.jj.launi.me/xrpc/_health"]:
             assert client.succeed(curl + "-X POST https://" + url) == "403"
         assert client.succeed(curl + "-H 'Host: id.launi.me' https://jj.launi.me/") == "421"
-        print(client.succeed("${check} " + phase, timeout=150))
+        machine.wait_until_succeeds(run + "journalctl -b -u spindle-executor | grep 'connected to mill'", timeout=60)
+        client.succeed("curl -fsS --cacert /root/ca.crt https://mill.jj.launi.me/xrpc/org.tangled.spindle.describeSpindle | grep -F did:web:mill.jj.launi.me")
+        assert client.succeed(curl + "https://mill.jj.launi.me/mill") == "403"
+        print(client.succeed("${check} " + phase, timeout=240))
         if phase == "create":
             machine.shutdown()
             machine.start()

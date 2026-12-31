@@ -1,4 +1,4 @@
-{ pkgs, lib, ... }:
+{ pkgs, lib, spindlePackages, ... }:
 
 let
   packages = ../../../pkgs/tangled;
@@ -8,7 +8,34 @@ let
   identity = "https://id.launi.me";
   directory = "https://plc.jj.launi.me";
   ca = "/run/tangled/root.crt";
-  services = {
+  # A separate listener so a guest cannot reach the other virtual hosts,
+  # even by changing the TLS server name or HTTP Host header.
+  caddyfile = pkgs.writeText "Caddyfile" (builtins.readFile (packages + "/Caddyfile") + ''
+    http://127.0.0.1:5050 {
+      root * /srv/ci-cache/current
+      file_server
+    }
+    https://knot.jj.launi.me:8443 {
+      bind unix//run/tangled/checkout.sock|0666
+      @refs {
+        method GET
+        path_regexp refs ^/did:plc:[a-z2-7]+/info/refs$
+        query service=git-upload-pack
+      }
+      @fetch {
+        method POST
+        path_regexp fetch ^/did:plc:[a-z2-7]+/git-upload-pack$
+      }
+      route {
+        reverse_proxy @refs 127.0.0.1:5555 {
+          rewrite {path}?service=git-upload-pack
+        }
+        reverse_proxy @fetch 127.0.0.1:5555
+        respond 403
+      }
+    }
+  '');
+  services = (import ./spindle.nix { inherit pkgs spindlePackages origin directory ca; }) // {
     plc = {
       after = [ "postgresql-setup.service" ];
       requires = [ "postgresql-setup.service" ];
@@ -150,8 +177,18 @@ in
     settings.listen_addresses = lib.mkForce "";
   };
 
-  users.groups = lib.mapAttrs (_: _: { }) services;
-  users.users = lib.mapAttrs (name: _: { isSystemUser = true; group = name; }) services;
+  # Spindle's disk store writes 0600 files. Both trusted daemons need the
+  # same UID for log replay; workflow commands run only inside the guest.
+  systemd.tmpfiles.rules = [ "d /var/lib/spindle-artifacts 0700 spindle spindle -" ];
+  # Deliver only the current public CA, never its key or a host filesystem mount.
+  systemd.sockets.spindle-ca.socketConfig = {
+    ListenStream = "/run/spindle-ca.sock";
+    SocketUser = "spindle";
+    SocketMode = "0600";
+    Accept = true;
+  };
+  users.groups = lib.mapAttrs (_: _: { }) (removeAttrs services [ "spindle-executor" ]);
+  users.users = lib.mapAttrs (name: _: { isSystemUser = true; group = name; }) (removeAttrs services [ "spindle-executor" ]);
   systemd.services = lib.mapAttrs (name: unit: lib.mkMerge [ unit {
     wantedBy = [ "multi-user.target" ];
     after = [ "tangled-keys.service" "tangled-tls.service" "coredns.service" ];
@@ -159,7 +196,7 @@ in
     wants = [ "tangled-tls.service" "coredns.service" ];
     environment = { SSL_CERT_FILE = ca; NODE_EXTRA_CA_CERTS = ca; HOME = "/var/lib/${name}"; };
     serviceConfig = {
-      User = name;
+      User = if name == "spindle-executor" then "spindle" else name;
       StateDirectory = name;
       StateDirectoryMode = "0700";
       WorkingDirectory = "/var/lib/${name}";
@@ -171,6 +208,12 @@ in
       PrivateTmp = true;
     };
   } ]) services // {
+    "spindle-ca@".serviceConfig = {
+      DynamicUser = true;
+      StandardInput = "socket";
+      StandardOutput = "inherit";
+      ExecStart = "${pkgs.coreutils}/bin/cat ${ca}";
+    };
     # Explicit operator action only. Neither the password nor the admin DID
     # is baked into the system generation.
     tangled-bootstrap = {
@@ -183,7 +226,7 @@ in
         WorkingDirectory = "/var/lib/tangled-keys";
         UMask = "0077";
         ExecStart = "${pkgs.nodejs_24}/bin/node ${./bootstrap.mjs}";
-        ExecStartPost = "${pkgs.systemd}/bin/systemctl --no-block start knot.service";
+        ExecStartPost = "${pkgs.systemd}/bin/systemctl --no-block start knot.service spindle.service spindle-executor.service";
       };
     };
     tangled-keys = {
@@ -221,7 +264,7 @@ in
         StateDirectoryMode = "0700";
         RuntimeDirectory = "tangled";
         AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
-        ExecStart = "${pkgs.caddy}/bin/caddy run --adapter caddyfile --config ${packages}/Caddyfile";
+        ExecStart = "${pkgs.caddy}/bin/caddy run --adapter caddyfile --config ${caddyfile}";
         Restart = "always";
       };
       postStart = ''

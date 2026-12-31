@@ -4,6 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     nixpkgs-master.url = "github:NixOS/nixpkgs/master";
+    tangled.url = "git+https://tangled.org/tangled.org/core?rev=5b2ec021026acb95fea1efdcab10e9300b47bfa3&shallow=1";
 
     # OpenCode v2 branch
     opencode.url = "github:anomalyco/opencode/c310ef82f4688225d06e84d682a1871f5b6a2600";
@@ -114,7 +115,9 @@
       checks.x86_64-linux.tangled-identity =
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./tests/tangled-identity { };
       checks.x86_64-linux.tangled-services =
-        nixpkgs.legacyPackages.x86_64-linux.callPackage ./tests/tangled-identity/services.nix { };
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./tests/tangled-identity/services.nix { inherit inputs; };
+      checks.x86_64-linux.ci-cache =
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./tests/ci-cache.nix { };
 
       nixosConfigurations = {
         Pakled = nixpkgs.lib.nixosSystem {

@@ -2,7 +2,7 @@
 { config, lib, pkgs, ... }:
 let
   domain = "jj.launi.me";
-  aliases = [ "index.jj.launi.me" "knot.jj.launi.me" "plc.jj.launi.me" "id.launi.me" ];
+  aliases = [ "index.jj.launi.me" "knot.jj.launi.me" "plc.jj.launi.me" "id.launi.me" "mill.jj.launi.me" ];
   names = [ domain ] ++ aliases;
   cert = "/var/lib/acme/${domain}";
   trust = if testCA == null then "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt" else testCA;
