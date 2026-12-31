@@ -2,9 +2,11 @@
 
 let
   plc = callPackage ../../pkgs/plc-directory { };
+  pocket = callPackage ./pocket.nix { };
+  probe = callPackage ./web { };
 in
 runCommand "tangled-identity" {
-  nativeBuildInputs = [ nodejs_24 postgresql_16 iproute2 ];
+  nativeBuildInputs = [ nodejs_24 postgresql_16 iproute2 pocket ];
   preferLocalBuild = true;
 } ''
   # Only run the test inside a Linux build sandbox with loopback alone.
@@ -25,6 +27,7 @@ runCommand "tangled-identity" {
                     request.method === "GET" && request.url === process.env.PILOT_CLIENT_ID
                       ? Promise.resolve(Response.json(JSON.parse(process.env.PILOT_METADATA)))
                       : safeFetch(request, init),'
-  node ${./.}/probe.mjs ${plc}/lib/server.cjs
+  pocket --init-db --db pocket.sqlite
+  node ${probe} ${plc}/lib/server.cjs
   touch "$out"
 ''

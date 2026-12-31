@@ -1,23 +1,25 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { request } from 'node:http';
+import webMetadata, { loginScopeFor } from '#lib/oauth-client-metadata.ts';
+import { createAuthenticatedBobbinClient } from '#lib/api/client.ts';
 
 // Minimal subset of Tangled web's oauth-client-metadata.json, not a browser.
 const origin = 'https://git.example.org';
 const client_id = `${origin}/oauth-client-metadata.json`;
 const redirect_uri = `${origin}/oauth/callback`;
-const aud = 'did:web:git.example.org#tangled_pocket';
+const pocketServiceDid = 'did:web:git.example.org';
+const aud = `${pocketServiceDid}#tangled_pocket`;
 const lxm = 'com.bad-example.pocket.putRecord';
-const scope = `atproto rpc:${lxm}?aud=${aud.replace('#', '%23')}`;
+const scope = loginScopeFor({ pocket: pocketServiceDid }).split(' ')
+  .filter(s => s === 'atproto' || /^rpc:com\.bad-example\.pocket\.(put|get)Record\?/.test(s)).join(' ');
 export const metadata = {
-  client_id, client_uri: origin, client_name: 'Tangled', redirect_uris: [redirect_uri],
-  grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
-  application_type: 'web', token_endpoint_auth_method: 'none', dpop_bound_access_tokens: true, scope,
+  ...webMetadata, client_id, client_uri: origin, redirect_uris: [redirect_uri], scope,
 };
 const hash = value => createHash('sha256').update(value).digest('base64url');
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-export async function login(pds, issuer, { handle, password, did }) {
+export async function login(pds, issuer, { handle, password, did }, bobbinUrl) {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' });
   const header = encode({ typ: 'dpop+jwt', alg: 'ES256', jwk });
@@ -111,4 +113,14 @@ export async function login(pds, issuer, { handle, password, did }) {
   await assert.rejects(exchange(service, { aud: 'did:web:other.example.org#tangled_pocket', lxm }, refreshed.access_token), /401|403/);
   await assert.rejects(exchange(service, { aud, lxm: 'com.bad-example.pocket.deleteRecord' }, refreshed.access_token), /401|403/);
   console.log('OAuth consent, redirect, code exchange, refresh and Pocket audience/method isolation passed');
+  // Only service-token requests may reach the PDS. Never proxy the record body.
+  return createAuthenticatedBobbinClient({ bobbinUrl, pocketServiceDid }, {
+    session: { token: refreshed },
+    async handle(path, init) {
+      const url = new URL(path, issuer);
+      assert.equal(url.origin + url.pathname, issuer + service);
+      assert.ok(!init?.body);
+      return Response.json(await exchange(service, url.searchParams, refreshed.access_token));
+    },
+  });
 }
