@@ -4,13 +4,13 @@ import { request } from 'node:https';
 import { loginScopeFor } from '#lib/oauth-client-metadata.ts';
 import { createAuthenticatedBobbinClient } from '#lib/api/client.ts';
 
-export const origin = 'https://git.example.org';
+export const origin = 'https://git.launi.me';
 export const client_id = `${origin}/oauth-client-metadata.json`;
 const redirect_uri = `${origin}/oauth/callback`;
-const pocketServiceDid = 'did:web:git.example.org';
+const pocketServiceDid = 'did:web:git.launi.me';
 const aud = `${pocketServiceDid}#tangled_pocket`;
 const lxm = 'com.bad-example.pocket.putRecord';
-const knotAudience = 'did:web:knot.example.org#tangled_knot';
+const knotAudience = 'did:web:knot.git.launi.me#tangled_knot';
 const scope = loginScopeFor({ pocket: pocketServiceDid }).split(' ')
   .filter(s => s === 'atproto' || /^rpc:com\.bad-example\.pocket\.(put|get)Record\?/.test(s) ||
     s === 'rpc:org.tangled.repo.createRepo?aud=*' || s === 'rpc:org.tangled.git.receivePack?aud=*')
@@ -61,7 +61,7 @@ export async function login(issuer, { handle, password, did }, bobbinUrl) {
       'content-type': 'application/json', 'sec-fetch-mode': 'same-origin', 'sec-fetch-site': 'same-origin',
       origin: issuer, referer: issuer + authorize, 'x-csrf-token': cookies.get('csrf-token'),
       cookie: Array.from(cookies, pair => pair.join('=')).join('; '),
-    } : { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'cross-site' };
+    } : { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-site' };
     const response = await new Promise((resolve, reject) => {
       request(issuer + path, { method: body ? 'POST' : 'GET', headers }, resolve)
         .on('error', reject).end(JSON.stringify(body));

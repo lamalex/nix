@@ -6,42 +6,6 @@ mkdir etc
 cp /etc/{hosts,passwd,group} etc/
 echo 'nameserver 127.0.0.1' > etc/resolv.conf
 mount --bind etc /etc
-cat > Corefile <<'EOF'
-.:53 {
-    bind 127.0.0.1
-    hosts /dev/null {
-        127.0.0.1 git.example.org index.git.example.org knot.example.org identity.example.com plc.example.com
-        no_reverse
-    }
-}
-EOF
-cat > Caddyfile <<'EOF'
-{
-    admin off
-    local_certs
-    skip_install_trust
-    auto_https disable_redirects
-    default_bind 127.0.0.1
-}
-git.example.org {
-    header Content-Security-Policy "img-src 'self' data: blob: https://index.git.example.org https://identity.example.com; connect-src 'self' https://index.git.example.org https://identity.example.com https://plc.example.com https://knot.example.org"
-    reverse_proxy 127.0.0.1:18464
-}
-identity.example.com {
-    reverse_proxy 127.0.0.1:3000
-}
-plc.example.com {
-    reverse_proxy 127.0.0.1:2582
-}
-index.git.example.org {
-    reverse_proxy 127.0.0.1:8090 {
-        header_down Access-Control-Allow-Origin https://git.example.org
-    }
-}
-knot.example.org {
-    reverse_proxy 127.0.0.1:5555
-}
-EOF
 export XDG_DATA_HOME="$PWD/certs" XDG_CONFIG_HOME="$PWD/config"
 coredns -conf Corefile >dns.log 2>&1 & dns=$!
 caddy run --config Caddyfile >tls.log 2>&1 & tls=$!

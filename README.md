@@ -178,6 +178,41 @@ SSH keys. Treat threads as trusted: they share the runner account, including
 its Amp credentials and Pakled's network access. No inbound port is needed.
 Update the CLI through the nixpkgs pin. Stop the service before logging out.
 
+### Pakled Tangled pilot
+
+`container@tangled` starts on boot. The container has loopback only, its own
+DNS and a private CA. The pilot uses `alex.launi.me` for the handle,
+`id.launi.me` for the PDS and `git.launi.me` for Tangled. The VM test adds
+an isolated DNS and HTTPS gateway, an admitted client and a separate LAN.
+It does not join Tailscale or verify user grants. Do not add a network
+interface or forward ports into the container: the pilot allows
+local addresses for Knot and Hydrant. Use synthetic accounts and data only.
+
+On a Linux builder with KVM, rehearse first boot and recovery without
+activating anything on the host:
+
+```sh
+nix build --no-link -L .#checks.x86_64-linux.tangled-services
+```
+
+After applying the Pakled configuration, run the following on Pakled. The
+first command creates a synthetic account through a single-use PDS invite,
+sets its DID as the Knot administrator and starts Knot. Until then Knot stays
+off. Running it again leaves the existing administrator alone.
+
+```sh
+sudo nixos-container run tangled -- systemctl start tangled-bootstrap
+sudo nixos-container run tangled -- systemctl is-active plc pds hydrant pocket bobbin knot tangled-web
+sudo nixos-container run tangled -- curl -fsS --cacert /run/tangled/root.crt https://git.launi.me/oauth-client-metadata.json
+```
+
+The container keeps PostgreSQL, service data, TLS state and root-only
+`/var/lib/tangled-keys` under its persistent root. The keys directory includes
+`pilot.json` with the generated login. Never commit it or paste it into logs.
+Stop `container@tangled` before taking a consistent, encrypted copy of the
+whole container root. Restore data and keys together. Rolling back NixOS does
+not roll back the databases. No off-host backup or tailnet ingress is configured.
+
 ### Pakled GitHub Actions runner and binary cache
 
 Pakled declares one ephemeral organization runner in the `yaffle-build-farm`

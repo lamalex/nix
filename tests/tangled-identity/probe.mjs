@@ -3,7 +3,7 @@ import { randomBytes, createECDH } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { once } from 'node:events';
-import { createRequire } from 'node:module';
+import { browserLogin } from "./browser.mjs";
 import { setTimeout as sleep } from 'node:timers/promises';
 import { client_id, origin, login } from './oauth.mjs';
 import { resolve4 } from 'node:dns/promises';
@@ -11,14 +11,15 @@ import { toBase58Btc } from '@atcute/multibase';
 import { putPocketRecord, readPocketRecord } from '#lib/api/pocket.ts';
 import { mainSchema as getRecord } from '#lib/api/lexicons/types/com/bad-example/pocket/getRecord.ts';
 
-const directory = 'https://plc.example.com';
-const hostname = 'identity.example.com';
+const directory = 'https://plc.git.launi.me';
+const hostname = 'id.launi.me';
 const pds = `https://${hostname}`;
 const secret = () => randomBytes(32).toString('hex');
 const rotation = createECDH('secp256k1');
 rotation.generateKeys();
 const settings = {
   PDS_HOSTNAME: hostname,
+  PDS_SERVICE_HANDLE_DOMAINS: '.launi.me',
   PDS_PORT: '3000',
   PDS_DATA_DIRECTORY: `${process.cwd()}/data`,
   PDS_BLOBSTORE_DISK_LOCATION: `${process.cwd()}/blocks`,
@@ -41,13 +42,13 @@ async function rpc(method, body, authorization) {
   return result;
 }
 
-const accounts = ['alice', 'bob'].map(name => ({
-  handle: `${name}.${hostname}`, email: `${name}@example.com`, password: secret(),
+const accounts = ['alex', 'bob'].map(name => ({
+  handle: `${name}.launi.me`, email: `${name}@example.com`, password: secret(),
 }));
 const pocket = 'http://127.0.0.1:3001';
 const hydrant = 'http://127.0.0.1:3002';
-const bobbin = 'https://index.git.example.org';
-const knot = 'https://knot.example.org';
+const bobbin = 'https://index.git.launi.me';
+const knot = 'https://knot.git.launi.me';
 const masterKey = randomBytes(32).toString('base64');
 // Bobbin signs viewer sessions with a multicodec secp256k1 private key.
 const viewerKey = `z${toBase58Btc(Buffer.concat([Buffer.from([0x81, 0x26]), randomBytes(32)]))}`;
@@ -68,7 +69,7 @@ function git(args, token) {
 for (const url of [origin, directory, pds, bobbin, knot]) {
   assert.deepEqual(await resolve4(new URL(url).hostname), ['127.0.0.1']);
 }
-await assert.rejects(resolve4('unlisted.git.example.org'));
+await assert.rejects(resolve4('unlisted.git.launi.me'));
 
 for (const initial of [true, false]) {
   const children = [];
@@ -101,7 +102,7 @@ for (const initial of [true, false]) {
       console.log('Invite enforcement and two independent PLC registrations passed');
     }
     await start('knot-server', [], {
-      KNOT_HOSTNAME: 'knot.example.org', KNOT_ADMINS: accounts[0].did, KNOT_CONTACT_EMAIL: 'admin@example.org',
+      KNOT_HOSTNAME: 'knot.git.launi.me', KNOT_ADMINS: accounts[0].did, KNOT_CONTACT_EMAIL: 'admin@example.org',
       KNOT_LISTEN_ADDR: '127.0.0.1:5555', KNOT_SSH_LISTEN_ADDR: '127.0.0.1:2222',
       KNOT_INTERNAL_LISTEN_ADDR: '127.0.0.1:5444', KNOT_TLS_HTTP3: 'false',
       KNOT_SCAN_PATH: `${process.cwd()}/repositories`, KNOT_LFS_STORE_PATH: `${process.cwd()}/lfs`,
@@ -121,10 +122,10 @@ for (const initial of [true, false]) {
       HYDRANT_FILTER_COLLECTIONS: 'org.tangled.*', HYDRANT_API_TCP_MANAGEMENT: 'true', RUST_LOG: 'warn',
     }, `${hydrant}/health`);
     await start('bobbin', [], {
-      BOBBIN_BIND: '127.0.0.1:8090', BOBBIN_SERVICE_DID: 'did:web:index.git.example.org',
+      BOBBIN_BIND: '127.0.0.1:8090', BOBBIN_SERVICE_DID: 'did:web:index.git.launi.me',
       BOBBIN_PRIVATE_SYNC_PRIVATE_KEY: viewerKey, BOBBIN_PRIVATE_SYNC_SERVICE_ENDPOINT: bobbin,
       BOBBIN_SLINGSHOT_URL: hydrant, BOBBIN_HYDRANT_URL: hydrant, BOBBIN_POCKET_URL: pocket,
-      BOBBIN_POCKET_SERVICE_DID: 'did:web:git.example.org', BOBBIN_VIEWER_ORIGINS: origin, BOBBIN_CORS_ORIGINS: origin,
+      BOBBIN_POCKET_SERVICE_DID: 'did:web:git.launi.me', BOBBIN_VIEWER_ORIGINS: origin, BOBBIN_CORS_ORIGINS: origin,
       BOBBIN_LOG: 'warn',
     }, `${bobbin}/xrpc/org.tangled.bobbin.getCoverage`);
     // Hydrant staggers subscriptions and starts at the live tail on first boot.
@@ -172,64 +173,23 @@ for (const initial of [true, false]) {
       {}, `${pocket}/.well-known/did.json`);
     await start('bun', [`${process.env.WEB_ROOT}/build/index.js`], {
       HOST: '127.0.0.1', PORT: '18464', ORIGIN: origin, NODE_ENV: 'production', BOBBIN_URL: bobbin,
-      PRIMARY_KNOT: new URL(knot).hostname, PRIMARY_SPINDLE: 'mill.git.example.org',
+      PRIMARY_KNOT: new URL(knot).hostname, PRIMARY_SPINDLE: 'mill.git.launi.me',
       BLOB_URL: origin, AVATAR_URL: origin, CAMO_URL: origin, OGRE_URL: origin, ACTIVITY_URL: origin,
-      POCKET_SERVICE_DID: 'did:web:git.example.org', DELIBERI_URL: 'https://notify.git.example.org',
-      MIGRATOR_URL: 'https://import.git.example.org', TANGLED_SITES_URL: 'https://sites.git.example.org',
+      POCKET_SERVICE_DID: 'did:web:git.launi.me', DELIBERI_URL: 'https://notify.git.launi.me',
+      MIGRATOR_URL: 'https://import.git.launi.me', TANGLED_SITES_URL: 'https://sites.git.launi.me',
       HYDRANT_SUBSCRIBE_URL: 'ws://127.0.0.1:3002/subscribe', LOOKUP_CACHE_TTL_MS: '0',
     }, client_id);
     const metadata = await fetch(client_id).then(r => r.json());
     assert.equal(metadata.client_id, client_id);
     assert.deepEqual(metadata.redirect_uris, [`${origin}/oauth/callback`]);
     const webDid = await fetch(`${origin}/.well-known/did.json`).then(r => r.json());
-    assert.equal(webDid.id, 'did:web:git.example.org');
+    assert.equal(webDid.id, 'did:web:git.launi.me');
     assert.equal(webDid.service.find(s => s.id === '#tangled_pocket').serviceEndpoint, bobbin);
     const page = await fetch(`${origin}/oauth/callback`);
     assert.equal(page.status, 200);
     assert.match(await page.text(), /_app\/immutable/);
     console.log('Private DNS, HTTPS, Tangled web callback and Pocket discovery verified');
-    if (initial) {
-      const { chromium } = createRequire(`${process.env.WEB_ROOT}/package.json`)('playwright');
-      const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-      try {
-        const tab = await browser.newPage();
-        tab.setDefaultTimeout(15000);
-        const unexpected = new Set();
-        tab.on('request', req => {
-          const url = new URL(req.url());
-          if (![origin, pds, directory, bobbin, knot].includes(url.origin)) unexpected.add(url.origin);
-        });
-        const errors = [];
-        let timelineLoaded = false;
-        tab.on('pageerror', err => errors.push(err.name));
-        tab.on('response', res => {
-          if (res.ok() && res.url().split('?')[0] === `${bobbin}/xrpc/org.tangled.feed.getTimeline`) timelineLoaded = true;
-          if (res.status() >= 500) errors.push(`${res.status()} ${new URL(res.url()).pathname}`);
-        });
-        await tab.goto(`${origin}/login`, { waitUntil: 'networkidle' });
-        const handle = tab.getByLabel('Handle', { exact: true });
-        await handle.fill(accounts[0].handle);
-        await handle.press('Enter');
-        const password = tab.locator('input[type=password]');
-        await password.waitFor();
-        assert.equal(new URL(tab.url()).origin, pds);
-        await password.fill(accounts[0].password);
-        await tab.getByRole('button', { name: 'Sign in', exact: true }).click();
-        await tab.getByRole('button', { name: 'Authorize', exact: true }).click();
-        await tab.waitForURL(url => url.origin === origin && !url.pathname.startsWith('/oauth'));
-        await tab.waitForFunction(did => localStorage.getItem('tangled.currentDid') === did &&
-          localStorage.getItem(`atcute-oauth:sessions:${did}`) !== null, accounts[0].did);
-        await tab.waitForLoadState('networkidle');
-        assert.deepEqual([...unexpected], []);
-        assert.deepEqual(errors, []);
-        assert.ok(timelineLoaded, 'Expected a successful timeline response from Bobbin');
-        const cookies = await tab.context().cookies(bobbin);
-        assert.ok(cookies.some(c => c.name === '__Host-tangled.api.viewer' && c.secure && c.httpOnly));
-        console.log('Chromium verified private Tangled login, account session and Bobbin viewer cookie');
-      } finally {
-        await browser.close();
-      }
-    }
+    if (initial) await browserLogin(accounts[0], { origin, pds, directory, bobbin, knot });
     const { client: alice, knotToken } = await login(pds, accounts[0], bobbin);
     if (initial) {
       assert.equal(await readPocketRecord(alice, collection, rkey), null);

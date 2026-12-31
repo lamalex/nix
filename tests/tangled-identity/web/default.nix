@@ -1,4 +1,4 @@
-{ tangled, importNpmLock, nodejs_24, runCommand, esbuild }:
+{ tangled, importNpmLock, nodejs_24, runCommand, esbuild, entry ? "probe.mjs" }:
 
 let
   deps = importNpmLock.buildNodeModules {
@@ -8,6 +8,6 @@ let
 in
 runCommand "tangled-web-probe.mjs" { nativeBuildInputs = [ esbuild ]; } ''
   export NODE_PATH=${deps}/node_modules
-  esbuild ${../.}/probe.mjs --alias:#lib=${tangled}/web/src/lib \
+  esbuild ${../.}/${entry} --alias:#lib=${tangled}/web/src/lib \
     --tsconfig-raw='{}' --platform=node --format=esm --bundle --outfile="$out"
 ''

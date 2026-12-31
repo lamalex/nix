@@ -1,0 +1,7 @@
+.:53 {
+    bind 127.0.0.1
+    hosts /dev/null {
+        127.0.0.1 git.launi.me index.git.launi.me knot.git.launi.me id.launi.me plc.git.launi.me
+        no_reverse
+    }
+}

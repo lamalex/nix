@@ -1,0 +1,25 @@
+{
+    admin off
+    local_certs
+    skip_install_trust
+    auto_https disable_redirects
+    default_bind 127.0.0.1
+}
+git.launi.me {
+    header Content-Security-Policy "img-src 'self' data: blob: https://index.git.launi.me https://id.launi.me; connect-src 'self' https://index.git.launi.me https://id.launi.me https://plc.git.launi.me https://knot.git.launi.me"
+    reverse_proxy 127.0.0.1:18464
+}
+id.launi.me {
+    reverse_proxy 127.0.0.1:3000
+}
+plc.git.launi.me {
+    reverse_proxy 127.0.0.1:2582
+}
+index.git.launi.me {
+    reverse_proxy 127.0.0.1:8090 {
+        header_down Access-Control-Allow-Origin https://git.launi.me
+    }
+}
+knot.git.launi.me {
+    reverse_proxy 127.0.0.1:5555
+}

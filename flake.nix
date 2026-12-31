@@ -110,6 +110,8 @@
 
       checks.x86_64-linux.tangled-identity =
         nixpkgs.legacyPackages.x86_64-linux.callPackage ./tests/tangled-identity { };
+      checks.x86_64-linux.tangled-services =
+        nixpkgs.legacyPackages.x86_64-linux.callPackage ./tests/tangled-identity/services.nix { };
 
       nixosConfigurations = {
         Pakled = nixpkgs.lib.nixosSystem {
