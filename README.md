@@ -251,7 +251,11 @@ Stop `container@tangled` before taking a consistent, encrypted copy of the
 whole container root. Restore data and keys together. Rolling back NixOS does
 not roll back the databases. No off-host backup is configured.
 
-#### Tailnet gateway (off by default)
+#### Tailnet gateway (enabled on Pakled)
+
+Pakled starts both listeners at boot once enrolled. On a replacement host,
+set `services.tangledIngress.enable = false` until steps 1 and 2 are complete.
+Do not repeat bootstrap or pinning on an enrolled host.
 
 1. Verify recovery access, the owner-only Tailscale grants for TCP 443 and
    TCP/UDP 53, and that `tailscale ip -4` matches the address in

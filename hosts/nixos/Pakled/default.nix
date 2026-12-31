@@ -15,8 +15,8 @@
     (import ./ingress.nix { address = "100.121.105.37"; interface = "tailscale0"; })
   ];
 
-  # Enable only after reviewing tailnet access and provisioning DNS-01.
-  services.tangledIngress.enable = false;
+  # Requires the owner-only tailnet policy and the DNS-01 token on Pakled.
+  services.tangledIngress.enable = true;
 
   networking = {
     inherit hostName;
