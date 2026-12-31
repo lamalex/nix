@@ -182,9 +182,10 @@ Update the CLI through the nixpkgs pin. Stop the service before logging out.
 
 `container@tangled` starts on boot. The container has loopback only, its own
 DNS and a private CA. The pilot uses `alex.launi.me` for the handle,
-`id.launi.me` for the PDS and `git.launi.me` for Tangled. The VM test adds
-an isolated DNS and HTTPS gateway, an admitted client and a separate LAN.
-It does not join Tailscale or verify user grants. Do not add a network
+`id.launi.me` for the PDS and `git.launi.me` for Tangled. The VM test uses
+the [host gateway](hosts/nixos/Pakled/ingress.nix) with a test CA, an
+admitted client and a separate LAN. It does not join Tailscale, verify
+user grants or contact Let's Encrypt. Do not add a network
 interface or forward ports into the container: the pilot allows
 local addresses for Knot and Hydrant. Use synthetic accounts and data only.
 
@@ -211,7 +212,42 @@ The container keeps PostgreSQL, service data, TLS state and root-only
 `pilot.json` with the generated login. Never commit it or paste it into logs.
 Stop `container@tangled` before taking a consistent, encrypted copy of the
 whole container root. Restore data and keys together. Rolling back NixOS does
-not roll back the databases. No off-host backup or tailnet ingress is configured.
+not roll back the databases. No off-host backup is configured.
+
+#### Tailnet gateway (off by default)
+
+1. Verify recovery access, the owner-only Tailscale grants for TCP 443 and
+   TCP/UDP 53, and that `tailscale ip -4` matches the address in
+   [Pakled's configuration](hosts/nixos/Pakled/default.nix). The firewall
+   checks the incoming interface, not the caller's identity. Do not enable
+   ingress with the default allow-all tailnet policy.
+2. Provision a Cloudflare token scoped to `launi.me` with Zone Read and DNS
+   Edit. Store only the raw token in `/var/lib/secrets/tangled-cloudflare-token`
+   on Pakled, owned by root, mode 0600, outside Git and the Nix store.
+   Enabling `services.tangledIngress.enable` and switching accepts Let's
+   Encrypt's terms, publishes temporary DNS-01 TXT records and discloses the
+   five certificate names in public transparency logs. No public A/AAAA or
+   inbound HTTP is required. Renewal uses public DNS and restarts HTTPS.
+3. After the approved switch and container bootstrap, check certificate
+   issuance, then explicitly pin the container CA and administrator DID:
+
+   ```sh
+   sudo systemctl start acme-order-renew-git.launi.me.service
+   sudo systemctl start tangled-pin.service
+   sudo systemctl start tangled-https.service tangled-dns.service
+   ```
+
+   Both listeners start on subsequent boots. HTTPS requires a trusted chain
+   covering all five names. The pin under `/var/lib/tangled-ingress` survives
+   restarts. If the CA or DID changes, stop both listeners and verify the new
+   identity before archiving the old pin directory and repeating enrollment.
+4. From an authorized peer, query Pakled directly for the five A records and
+   `_atproto.alex.launi.me` TXT over TCP and UDP. Check HTTPS with `curl --resolve`
+   and normal trust before routing `git.launi.me`, `id.launi.me` and
+   `_atproto.alex.launi.me` to Pakled with Tailscale split DNS.
+   Verify login on Mac and phone, and denial from LAN and unauthorized nodes.
+   For rollback, undo those three DNS routes, stop both listeners and switch
+   back to the disabled configuration. Leave the isolated container data intact.
 
 ### Pakled GitHub Actions runner and binary cache
 

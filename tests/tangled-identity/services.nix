@@ -27,6 +27,7 @@ testers.runNixOSTest {
     networking.interfaces.eth1.ipv4.addresses = [ { address = "192.0.2.2"; prefixLength = 24; } ];
     networking.nameservers = [ "192.0.2.1" ];
     networking.useDHCP = false;
+    environment.systemPackages = [ pkgs.dig ];
     system.extraDependencies = [ check ];
   };
   nodes.lan = {
@@ -47,23 +48,31 @@ testers.runNixOSTest {
         assert [link.split(":")[1].strip() for link in links] == ["lo"], links
         if phase == "create":
             machine.fail(run + "systemctl is-active knot")
+            machine.fail("systemctl is-active tangled-https tangled-dns")
             machine.succeed(run + "systemctl start tangled-bootstrap")
-            machine.succeed(run + "cat /run/tangled/root.crt > /var/lib/upstream.crt")
+            machine.succeed("systemctl start tangled-pin test-cert")
+            cert = "/var/lib/acme/git.launi.me"
+            machine.succeed(f"mv {cert}/ca.crt {cert}/saved && cp /var/lib/tangled-ingress/upstream.crt {cert}/ca.crt")
+            machine.fail("systemctl start tangled-https")
+            machine.succeed(f"mv {cert}/saved {cert}/ca.crt && systemctl restart tangled-https tangled-dns")
             machine.succeed(run + "cat /var/lib/tangled-keys/pilot.json > /tmp/shared/pilot.json")
             client.succeed("install -m600 /tmp/shared/pilot.json /root/pilot.json && rm /tmp/shared/pilot.json")
             checksums = machine.succeed(run + "sh -c 'cd /var/lib/tangled-keys && sha256sum pds knot bobbin admin pilot.json'")
         machine.succeed(run + "stat -c %a /var/lib/tangled-keys | grep -x 700")
         assert checksums == machine.succeed(run + "sh -c 'cd /var/lib/tangled-keys && sha256sum pds knot bobbin admin pilot.json'")
-        machine.succeed(run + "cat /var/lib/tangled-keys/admin | sed 's/^KNOT_ADMINS=/txt-record=_atproto.alex.launi.me,did=/' > /run/edge-dns.conf")
-        machine.succeed("systemctl start edge edge-dns")
+        machine.wait_for_unit("tangled-dns.service")
+        machine.wait_for_unit("tangled-https.service")
+        client.succeed("dig +tcp +short @192.0.2.1 git.launi.me | grep -Fx 192.0.2.1")
+        machine.fail("curl -ksS --connect-timeout 2 --resolve git.launi.me:443:192.0.2.1 https://git.launi.me/")
         client.wait_for_open_port(443, addr="192.0.2.1", timeout=20)
         if phase == "create":
-            machine.succeed("cp /var/lib/edge/ca.crt /tmp/shared/ca.crt")
+            machine.succeed(f"cp {cert}/ca.crt /tmp/shared/ca.crt")
             client.succeed("cp /tmp/shared/ca.crt /root/")
         lan.succeed("ping -c1 198.51.100.1")
         for ip in ["198.51.100.1", "192.0.2.1"]:
-            lan.fail(f"curl -ksS --connect-timeout 2 https://{ip}/")
+            lan.fail(f"curl -ksS --connect-timeout 2 --resolve git.launi.me:443:{ip} https://git.launi.me/")
             lan.fail(f"dig +time=1 +tries=1 @{ip} git.launi.me")
+            lan.fail(f"dig +tcp +time=1 +tries=1 @{ip} git.launi.me")
         curl = "curl -sS --cacert /root/ca.crt -o /dev/null -w '%{http_code}' "
         for url in ["id.launi.me/xrpc/com.atproto.server.createAccount", "plc.git.launi.me/did:plc:test", "index.git.launi.me/xrpc/_health"]:
             assert client.succeed(curl + "-X POST https://" + url) == "403"

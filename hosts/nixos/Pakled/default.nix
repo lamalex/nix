@@ -12,7 +12,11 @@
     ./amp-runner.nix
     ./github-actions-runner.nix
     ./tangled.nix
+    (import ./ingress.nix { address = "100.121.105.37"; interface = "tailscale0"; })
   ];
+
+  # Enable only after reviewing tailnet access and provisioning DNS-01.
+  services.tangledIngress.enable = false;
 
   networking = {
     inherit hostName;
