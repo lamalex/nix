@@ -11,6 +11,10 @@ let
   # A separate listener so a guest cannot reach the other virtual hosts,
   # even by changing the TLS server name or HTTP Host header.
   caddyfile = pkgs.writeText "Caddyfile" (builtins.readFile (packages + "/Caddyfile") + ''
+    # Garage on the host, bind-mounted. Spindle signs requests for this name.
+    s3.jj.launi.me {
+      reverse_proxy unix//run/garage/s3.sock
+    }
     http://127.0.0.1:5050 {
       root * /srv/ci-cache/current
       file_server
@@ -177,9 +181,6 @@ in
     settings.listen_addresses = lib.mkForce "";
   };
 
-  # Spindle's disk store writes 0600 files. Both trusted daemons need the
-  # same UID for log replay; workflow commands run only inside the guest.
-  systemd.tmpfiles.rules = [ "d /var/lib/spindle-artifacts 0700 spindle spindle -" ];
   # Deliver only the current public CA, never its key or a host filesystem mount.
   systemd.sockets.spindle-ca.socketConfig = {
     ListenStream = "/run/spindle-ca.sock";

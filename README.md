@@ -116,31 +116,31 @@ Reopen Rex afterward so its app and server use the restored version. Retain old
 system generations for rollback; Rex settings and session data are not rolled
 back by Nix.
 
-## Pakled NixOS installer
+## NixOS installers
 
-Build the x86_64 installer ISO through Determinate Nix's native Linux builder:
-
-```sh
-nix build path:$PWD#packages.x86_64-linux.pakled-iso
-```
-
-The ISO is written under `result/iso/`. Boot it on Pakled, connect Ethernet,
-and run:
+Build a host's x86_64 installer ISO through Determinate Nix's native Linux
+builder:
 
 ```sh
-install-pakled
+nix build path:$PWD#packages.x86_64-linux.pakled-iso  # or tellar-iso
 ```
 
-The command refuses to erase a USB-backed `/dev/sda` and requires explicit
-confirmation before repartitioning `/dev/sda`. It installs the console-only
-`Pakled` configuration, copies this flake to `~/Code/nix`, and prompts for the
-`alexlauni` console password. SSH public-key login is preconfigured.
+The ISO is written under `result/iso/`. Boot it on the host, connect Ethernet,
+and run `install-pakled` or `install-tellar`.
+
+The command erases the disk named in the host's `disk-config.nix`. It refuses
+a missing or USB-backed disk and requires typing the device name to confirm.
+It installs the console-only configuration, copies this flake to
+`~/Code/nix`, and prompts for the `alexlauni` console password. SSH
+public-key login is preconfigured.
 
 After the first boot, join Pakled to the tailnet interactively:
 
 ```sh
 sudo tailscale up
 ```
+
+Tellar joins with a tag instead; see [Tellar](#tellar-spindle-executor).
 
 ### Tailnet policy
 
@@ -197,9 +197,9 @@ enabled. In Rex on a Mac, choose **Add Remote Host…** and enter
 `https://rex-pakled.<tailnet>.ts.net` (using your tailnet's actual name).
 Only the Tailscale user who owns the Rex device can connect by default.
 
-### Pakled Amp runner
+### Amp runners on Pakled and Tellar
 
-After switching Pakled, log in once as the dedicated service user. Open the
+After switching a host, log in once as the dedicated service user. Open the
 login URL on your own device. The service waits for the workspace directory
 so it won't try to register before login.
 
@@ -209,10 +209,10 @@ sudo systemctl start amp-runner
 systemctl status amp-runner
 ```
 
-Select `pakled` in Amp. Threads start in `/var/lib/amp-runner/workspace`,
+Select `pakled` or `tellar` in Amp. Threads start in `/var/lib/amp-runner/workspace`,
 not your personal checkout. They run as `amp-runner`, without sudo or your
 SSH keys. Treat threads as trusted: they share the runner account, including
-its Amp credentials and Pakled's network access. No inbound port is needed.
+its Amp credentials and the host's network access. No inbound port is needed.
 Update the CLI through the nixpkgs pin. Stop the service before logging out.
 
 ### Pakled Tangled pilot
@@ -361,6 +361,70 @@ Do not repeat bootstrap or pinning on an enrolled host.
    Verify login on Mac and phone, and denial from LAN and unauthorized nodes.
    For rollback, undo those three DNS routes, stop both listeners and switch
    back to the disabled configuration. Leave the isolated container data intact.
+
+### Tellar Spindle executor
+
+Tellar runs a second executor for [Pakled's mill](#spindle-pilot), plus its
+own Rex server (`rex-tellar`) and [Amp runner](#amp-runners-on-pakled-and-tellar).
+The executor dials `wss://mill.jj.launi.me/mill` through Pakled's tailnet
+gateway and runs jobs in the same NIC-less Alpine guests. Each guest reaches
+only three host sockets: a relay that forwards Git clone reads to Knot
+through the gateway and refuses everything else, that relay's local CA, and
+a loopback replica of the signed tool cache.
+
+Finished logs go to Garage on Pakled, served inside the tailnet as
+`https://s3.jj.launi.me` (bucket `spindle.logs`). The mill reads only that
+store, so logs from jobs that ran before the switch stay in
+`/var/lib/spindle-artifacts` in the container but no longer show in the UI.
+`garage-setup` creates one key per Spindle node. The executor stays stopped
+until both files below exist on Tellar (root, 0600):
+
+1. `/var/lib/secrets/spindle-executor.token`, from
+   `sudo nixos-container run tangled -- cat /var/lib/spindle/tellar.token` on Pakled.
+2. `/var/lib/secrets/spindle-artifacts.env`, from `sudo cat /var/lib/spindle-s3/tellar.env` on Pakled.
+
+Enroll with `sudo tailscale up --advertise-tags=tag:spindle-executor`. The
+[tailnet policy](pkgs/tailnet/policy.nix) lets that tag reach only Pakled's
+HTTPS and DNS, and lets only the owner SSH to Tellar. Rex enrolls
+`rex-tellar` separately; plan the policy after both exist. Update with
+`sudo nixos-rebuild switch --flake github:lamalex/nix#Tellar`.
+
+### Post-quantum SSH
+
+Hosts use ML-KEM key exchange only and present an `ssh-mldsa44-ed25519`
+host key. Logins use the Ed25519 keys in 1Password, because its agent signs
+only Ed25519 and RSA today; 1Password targets ML-DSA SSH keys for Q1 2027.
+Hosts already trust `ssh-mldsa44-ed25519` user certificates from the user
+CA, so switching later means signing the new 1Password keys and emptying
+`launi.ssh.userKeys`.
+
+macOS's own `ssh-keygen` is too old; run these inside `nix shell nixpkgs#openssh`.
+Create the CAs once, keep the private halves in 1Password or offline, and
+commit only the public halves. Until `keys/ssh-host-ca.pub` exists, the Macs
+verify hosts by the pinned keys in `known_hosts`.
+
+```sh
+ssh-keygen -t mldsa44-ed25519 -C launi-ssh-user-ca -f ~/ssh-ca/user_ca
+ssh-keygen -t mldsa44-ed25519 -C launi-ssh-host-ca -f ~/ssh-ca/host_ca
+cp ~/ssh-ca/user_ca.pub keys/ssh-user-ca.pub
+cp ~/ssh-ca/host_ca.pub keys/ssh-host-ca.pub
+```
+
+Sign each host key with the names clients connect with. For a new host,
+compare the fingerprint from `ssh-keygen -lf
+/etc/ssh/ssh_host_mldsa44_ed25519_key.pub` on its console with the first
+connection, then copy the key out and the certificate back:
+
+```sh
+ssh-keygen -s ~/ssh-ca/host_ca -h -I tellar -n tellar,TELLAR_IPS -V +52w ssh_host_mldsa44_ed25519_key.pub
+sudo install -m 644 ssh_host_mldsa44_ed25519_key-cert.pub /etc/ssh/
+sudo systemctl reload sshd
+```
+
+Pakled offers its Ed25519 host key while the Macs still pin it. Switch
+Pakled, install its certificate (`-n pakled,192.168.18.38,100.121.105.37`),
+commit the host CA and switch both Macs. After `ssh pakled` works from each,
+set `launi.ssh.ed25519HostKey = false` and switch Pakled again.
 
 ### Pakled GitHub Actions runner and binary cache
 

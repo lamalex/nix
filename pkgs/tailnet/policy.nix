@@ -1,7 +1,8 @@
 let
   owner = "lamalex@github";
+  executor = "tag:spindle-executor";
   tags = [ "tag:ci-runner" "tag:ecs-runner" "tag:github-actions-ci" "tag:retired" ];
-  rex = [ "rex-pakled" "rex-pakled-v6" "rubicuniii-rex" "rubicuniii-rex-v6" ];
+  rex = [ "rex-pakled" "rex-pakled-v6" "rex-tellar" "rex-tellar-v6" "rubicuniii-rex" "rubicuniii-rex-v6" ];
   tcp = [ "pakled:22" "pakled-v6:22" "pakled:443" "pakled:53" ]
     ++ map (host: "${host}:443") rex;
   udp = [ "pakled:53" ];
@@ -9,7 +10,8 @@ in
 {
   tailnet = "lamalex.github";
   inherit owner;
-  destinations = [ "pakled" "rex-pakled" "rubicuniii-rex" ];
+  # Planning fails until every destination is enrolled, including rex-tellar.
+  destinations = [ "pakled" "rex-pakled" "rex-tellar" "rubicuniii-rex" ];
   # jj also covers index, knot and plc. Leave the public parent zone alone.
   splitDns = {
     resolver = "pakled";
@@ -26,7 +28,7 @@ in
   # Resolve host aliases at plan time. Only the existing SSH and Rex
   # endpoints use IPv6; the pilot gateway binds to Pakled's IPv4 only.
   policy = {
-    tagOwners = builtins.listToAttrs (map (name: { inherit name; value = [ "autogroup:admin" ]; }) tags);
+    tagOwners = builtins.listToAttrs (map (name: { inherit name; value = [ "autogroup:admin" ]; }) (tags ++ [ executor ]));
     ssh = [ {
       action = "check";
       src = [ "autogroup:member" ];
@@ -37,10 +39,15 @@ in
       { src = [ owner ]; dst = [ "pakled" "pakled-v6" ]; ip = [ "tcp:22" ]; }
       { src = [ owner ]; dst = [ "pakled" ]; ip = [ "tcp:443" "tcp:53" "udp:53" ]; }
       { src = [ owner ]; dst = rex; ip = [ "tcp:443" ]; }
+      # Tellar: the mill, Knot checkouts and split DNS on Pakled, nothing else.
+      { src = [ executor ]; dst = [ "pakled" ]; ip = [ "tcp:443" "tcp:53" "udp:53" ]; }
+      { src = [ owner ]; dst = [ executor ]; ip = [ "tcp:22" ]; }
     ];
     tests = [
       { src = owner; proto = "tcp"; accept = tcp; deny = [ "pakled:8080" "pakled-v6:443" ]; }
       { src = owner; proto = "udp"; accept = udp; deny = [ "pakled:443" ]; }
+      { src = executor; proto = "tcp"; accept = [ "pakled:443" "pakled:53" ]; deny = [ "pakled:22" "pakled-v6:22" "pakled:8080" ] ++ map (host: "${host}:443") rex; }
+      { src = executor; proto = "udp"; accept = udp; }
     ] ++ builtins.concatMap (src: [
       { inherit src; proto = "tcp"; deny = tcp; }
       { inherit src; proto = "udp"; deny = udp; }

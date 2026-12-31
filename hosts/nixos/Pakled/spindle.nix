@@ -2,42 +2,16 @@
 
 let
   bin = "${spindlePackages.spindle}/bin/spindle";
-  # Cloud Hypervisor maps guest connections to host port P to <socket>_P
-  # in the per-job directory Spindle creates and removes with the VM.
-  hypervisor = pkgs.writeShellScriptBin "cloud-hypervisor" ''
-    set -eu
-    for arg in "$@"; do
-      case "$arg" in
-        cid=*,socket=*)
-          socket=''${arg#*,socket=}
-          ln -s /run/spindle-ca.sock "''${socket}_8444"
-          ln -s /run/tangled/checkout.sock "''${socket}_8443"
-          ;;
-      esac
-    done
-    exec ${pkgs.cloud-hypervisor}/bin/cloud-hypervisor "$@"
-  '';
-  # The upstream init script exits before starting shuttle if eth0 is absent.
-  # Keep loopback setup, but omit the three commands for the removed NIC.
-  alpine = spindlePackages.spindle-alpine-image-ch.overrideAttrs (old: {
-    buildCommand = builtins.replaceStrings [ "mksquashfs rootfs" ] [ ''
-      substituteInPlace rootfs/sbin/spindle-system-init \
-        --replace-fail 'busybox ip link set eth0 up' 'socat -u VSOCK-CONNECT:2:8444 - >> /etc/ssl/certs/ca-certificates.crt' \
-        --replace-fail 'busybox ip addr add 10.0.3.15/24 dev eth0' 'echo "127.0.0.1 knot.jj.launi.me" >> /etc/hosts' \
-        --replace-fail 'busybox ip route add default via 10.0.3.2' 'socat TCP4-LISTEN:443,bind=127.0.0.1,reuseaddr,fork VSOCK-CONNECT:2:8443 &'
-      install -m755 ${pkgs.pkgsStatic.socat}/bin/socat rootfs/usr/bin/socat
-      mksquashfs rootfs'' ] old.buildCommand;
-  });
-  # No NIC. The guest's Git client uses the normal HTTPS origin and verifies TLS.
-  images = pkgs.runCommand "pakled-spindle-images" { } ''
-    mkdir -p $out/alpine
-    ln -s ${alpine}/{kernel,initrd,store-disk} $out/alpine/
-    ${pkgs.jq}/bin/jq '.networkInterfaces = [] | .memoryMiB = ${toString guestMemory} | .volumes[0].sizeMiB = 2048' \
-      ${alpine}/spec.json > $out/alpine/spec.json
-  '';
+  inherit (import ../../../pkgs/tangled/spindle-guest.nix {
+    inherit pkgs spindlePackages;
+    memory = guestMemory;
+    caSocket = "/run/spindle-ca.sock";
+    checkoutSocket = "/run/tangled/checkout.sock";
+  }) hypervisor images;
   shared = {
-    SPINDLE_MILL_ARTIFACT_STORE = "disk";
-    SPINDLE_ARTIFACT_STORES_DISK_DIR = "/var/lib/spindle-artifacts";
+    # Garage on Pakled, shared with remote executors. The environment
+    # file holds this node's key, the endpoint and the bucket.
+    SPINDLE_MILL_ARTIFACT_STORE = "s3";
     SPINDLE_SERVER_LOG_DIR = "logs";
     SPINDLE_SERVER_MAX_JOB_COUNT = "1";
     SPINDLE_SERVER_PLC_URL = directory;
@@ -62,8 +36,7 @@ in {
       GIT_SSL_CAINFO = ca;
     };
     serviceConfig = {
-      EnvironmentFile = "/var/lib/tangled-keys/admin";
-      ReadWritePaths = [ "/var/lib/spindle-artifacts" ];
+      EnvironmentFile = [ "/var/lib/tangled-keys/admin" "/var/lib/spindle-s3/spindle.env" ];
     };
     preStart = ''
       if [ ! -e signing.pem ]; then
@@ -76,6 +49,13 @@ in {
         mv executor.tmp executor.token
       fi
       ${bin} mill executor add --token-file executor.token --label linux pakled
+      # Tellar dials in over the tailnet. Copy this token to Tellar once.
+      if [ ! -e tellar.token ]; then
+        ${bin} mill executor token generate > tellar.tmp
+        test -s tellar.tmp
+        mv tellar.tmp tellar.token
+      fi
+      ${bin} mill executor add --token-file tellar.token --label linux tellar
     '';
     script = ''
       export SPINDLE_SERVER_OWNER="''${KNOT_ADMINS:?}"
@@ -108,8 +88,8 @@ in {
     serviceConfig = {
       LoadCredential = "token:/var/lib/spindle/executor.token";
       SupplementaryGroups = [ "kvm" ];
+      EnvironmentFile = "/var/lib/spindle-s3/spindle.env";
       InaccessiblePaths = [ "/var/lib/spindle" ];
-      ReadWritePaths = [ "/var/lib/spindle-artifacts" ];
     };
     script = ''
       ${pkgs.curl}/bin/curl -fsS http://127.0.0.1:5050/nix-cache-info >/dev/null

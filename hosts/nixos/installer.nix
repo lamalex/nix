@@ -3,11 +3,14 @@
   lib,
   pkgs,
   self,
+  hostName,
   ...
 }:
 let
-  installPakled = pkgs.writeShellApplication {
-    name = "install-pakled";
+  name = lib.toLower hostName;
+  disk = self.nixosConfigurations.${hostName}.config.disko.devices.disk.main.device;
+  install = pkgs.writeShellApplication {
+    name = "install-${name}";
     runtimeInputs = [
       inputs.disko.packages.x86_64-linux.disko
       pkgs.coreutils
@@ -19,7 +22,7 @@ let
         exec sudo "$0" "$@"
       fi
 
-      disk=/dev/sda
+      disk=${disk}
       if [[ ! -b "$disk" ]]; then
         echo "$disk does not exist; refusing to install." >&2
         exit 1
@@ -30,25 +33,25 @@ let
         exit 1
       fi
 
-      echo "This will permanently erase $disk and install Pakled."
-      read -r -p "Type 'erase /dev/sda' to continue: " confirmation
-      if [[ "$confirmation" != "erase /dev/sda" ]]; then
+      echo "This will permanently erase $disk and install ${hostName}."
+      read -r -p "Type 'erase $disk' to continue: " confirmation
+      if [[ "$confirmation" != "erase $disk" ]]; then
         echo "Installation cancelled."
         exit 1
       fi
 
-      disko --mode disko --flake /etc/pakled#Pakled
-      nixos-install --flake /etc/pakled#Pakled --no-root-passwd
+      disko --mode disko --flake /etc/${name}#${hostName}
+      nixos-install --flake /etc/${name}#${hostName} --no-root-passwd
 
       install -d -m 0755 /mnt/home/alexlauni/Code/nix
-      cp -R /etc/pakled/. /mnt/home/alexlauni/Code/nix/
+      cp -R /etc/${name}/. /mnt/home/alexlauni/Code/nix/
       chmod -R u+w /mnt/home/alexlauni/Code/nix
       chown -R 1000:users /mnt/home/alexlauni/Code
 
       echo "Set alexlauni's console password. SSH key login is already configured."
       nixos-enter --root /mnt -c 'passwd alexlauni'
 
-      echo "Pakled is installed. Remove the USB drive, then reboot."
+      echo "${hostName} is installed. Remove the USB drive, then reboot."
     '';
   };
 in
@@ -61,9 +64,9 @@ in
   networking.wireless.enable = pkgs.lib.mkForce false;
 
   environment = {
-    etc."pakled".source = self.outPath;
-    systemPackages = [ installPakled ];
+    etc.${name}.source = self.outPath;
+    systemPackages = [ install ];
   };
 
-  isoImage.volumeID = "PAKLED";
+  isoImage.volumeID = lib.toUpper hostName;
 }

@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, hostName, ... }:
 
 let
   home = "/var/lib/amp-runner";
@@ -21,7 +21,7 @@ in
   };
 
   systemd.services.amp-runner = {
-    description = "Personal Amp runner for Pakled";
+    description = "Personal Amp runner for ${hostName}";
     wantedBy = [ "multi-user.target" ];
     wants = [ "network-online.target" ];
     after = [ "network-online.target" ];
@@ -35,7 +35,7 @@ in
     serviceConfig = {
       User = "amp-runner";
       WorkingDirectory = workspace;
-      ExecStart = "${lib.getExe pkgs.amp-cli} --no-tui --runner-id pakled --settings-file ${settings}";
+      ExecStart = "${lib.getExe pkgs.amp-cli} --no-tui --runner-id ${lib.toLower hostName} --settings-file ${settings}";
       Restart = "always";
       RestartSec = 15;
       UMask = "0077";

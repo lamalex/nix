@@ -2,12 +2,16 @@
 { config, lib, pkgs, ... }:
 let
   domain = "jj.launi.me";
-  aliases = [ "index.jj.launi.me" "knot.jj.launi.me" "plc.jj.launi.me" "id.launi.me" "mill.jj.launi.me" ];
+  aliases = [ "index.jj.launi.me" "knot.jj.launi.me" "plc.jj.launi.me" "id.launi.me" "mill.jj.launi.me" "s3.jj.launi.me" ];
   names = [ domain ] ++ aliases;
   cert = "/var/lib/acme/${domain}";
   trust = if testCA == null then "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt" else testCA;
   pin = "/var/lib/tangled-ingress";
-  nginx = pkgs.replaceVars ./nginx.conf { inherit address; names = lib.concatStringsSep " " names; };
+  # s3 has its own server block: S3 methods and log-sized uploads.
+  nginx = pkgs.replaceVars ./nginx.conf {
+    inherit address;
+    names = lib.concatStringsSep " " (lib.remove "s3.jj.launi.me" names);
+  };
   listener = {
     wantedBy = [ "multi-user.target" ];
     after = [ "network.target" "firewall.service" "container@tangled.service" "tailscaled.service" ];
@@ -31,6 +35,8 @@ in {
       certs.${domain} = {
         email = "dev@launi.me";
         extraDomainNames = aliases;
+        # P-256 is on the accelerated post-quantum migration list; P-384 is not.
+        keyType = "ec384";
         group = "tangled-edge";
         dnsProvider = "cloudflare";
         # The tailnet resolver deliberately cannot resolve public ACME TXT records.

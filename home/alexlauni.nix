@@ -23,6 +23,10 @@ let
     andoria = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIAAFThFqJMUPBTzhNAQ5XdVTWKEyoG9aiSZezfHxPFz";
     # ferenginar = "ssh-ed25519 ...";
   };
+  # Public half of the offline SSH host CA. Until it is committed, hosts are
+  # still verified by the pinned keys in known_hosts.
+  hostCA = ../keys/ssh-host-ca.pub;
+  hasHostCA = builtins.pathExists hostCA;
   thisHostKey =
     if isDarwin then
       hostKeys.${hostName}
@@ -50,6 +54,8 @@ in
     github.com,[ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
     github.com,[ssh.github.com]:443 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
     github.com,[ssh.github.com]:443 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
+  '' + lib.optionalString hasHostCA ''
+    @cert-authority pakled,tellar,192.168.18.38,100.121.105.37 ${lib.removeSuffix "\n" (builtins.readFile hostCA)}
   '';
 
   # Principals trusted for SSH commit-signature verification
@@ -246,8 +252,18 @@ in
   programs.ssh = {
     enable = true;
     enableDefaultConfig = false;
+    # macOS's own ssh lacks ML-DSA keys and certificates.
+    package = pkgs.openssh;
 
     settings = {
+      # ML-KEM key exchange and an ML-DSA host certificate from the host CA.
+      # Logins still use 1Password's Ed25519 keys until it holds ML-DSA keys.
+      "pakled tellar" = {
+        KexAlgorithms = "mlkem768x25519-sha256";
+      } // lib.optionalAttrs hasHostCA {
+        HostKeyAlgorithms = "ssh-mldsa44-ed25519-cert";
+      };
+
       "github.com" = {
         HostName = "ssh.github.com";
         Port = 443;
