@@ -1,11 +1,6 @@
-{ fetchgit, importNpmLock, nodejs_24, runCommand, esbuild }:
+{ tangled, importNpmLock, nodejs_24, runCommand, esbuild }:
 
 let
-  tangled = fetchgit {
-    url = "https://tangled.org/tangled.org/core";
-    rev = "5b2ec021026acb95fea1efdcab10e9300b47bfa3";
-    hash = "sha256-LHnIziZFzFl2votL2+DB9c+xjZ6wjhBHM+WmE+AhwTg=";
-  };
   deps = importNpmLock.buildNodeModules {
     npmRoot = ./.;
     nodejs = nodejs_24;

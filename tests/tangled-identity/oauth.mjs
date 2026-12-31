@@ -11,8 +11,13 @@ const redirect_uri = `${origin}/oauth/callback`;
 const pocketServiceDid = 'did:web:git.example.org';
 const aud = `${pocketServiceDid}#tangled_pocket`;
 const lxm = 'com.bad-example.pocket.putRecord';
-const scope = loginScopeFor({ pocket: pocketServiceDid }).split(' ')
-  .filter(s => s === 'atproto' || /^rpc:com\.bad-example\.pocket\.(put|get)Record\?/.test(s)).join(' ');
+const knotAudience = 'did:web:knot.example.org#tangled_knot';
+const scope = [
+  ...loginScopeFor({ pocket: pocketServiceDid }).split(' ')
+    .filter(s => s === 'atproto' || /^rpc:com\.bad-example\.pocket\.(put|get)Record\?/.test(s)),
+  ...['repo.createRepo', 'git.receivePack', 'git.uploadPack'].map(method =>
+    `rpc:org.tangled.${method}?aud=${encodeURIComponent(knotAudience)}`),
+].join(' ');
 export const metadata = {
   ...webMetadata, client_id, client_uri: origin, redirect_uris: [redirect_uri], scope,
 };
@@ -114,7 +119,7 @@ export async function login(pds, issuer, { handle, password, did }, bobbinUrl) {
   await assert.rejects(exchange(service, { aud, lxm: 'com.bad-example.pocket.deleteRecord' }, refreshed.access_token), /401|403/);
   console.log('OAuth consent, redirect, code exchange, refresh and Pocket audience/method isolation passed');
   // Only service-token requests may reach the PDS. Never proxy the record body.
-  return createAuthenticatedBobbinClient({ bobbinUrl, pocketServiceDid }, {
+  const client = createAuthenticatedBobbinClient({ bobbinUrl, pocketServiceDid }, {
     session: { token: refreshed },
     async handle(path, init) {
       const url = new URL(path, issuer);
@@ -123,4 +128,11 @@ export async function login(pds, issuer, { handle, password, did }, bobbinUrl) {
       return Response.json(await exchange(service, url.searchParams, refreshed.access_token));
     },
   });
+  return {
+    client,
+    async knotToken(lxm) {
+      const { token } = await exchange(service, { aud: knotAudience, lxm }, refreshed.access_token);
+      return token;
+    },
+  };
 }
