@@ -9,6 +9,7 @@ import { browserLogin } from './browser.mjs';
 import { putPocketRecord, readPocketRecord } from '#lib/api/pocket.ts';
 
 const initial = process.argv[2] === 'create';
+const tools = process.env.RUSSET_TOOLS && JSON.parse(process.env.RUSSET_TOOLS);
 const pds = 'https://id.launi.me';
 const index = 'https://index.jj.launi.me';
 const knot = 'https://knot.jj.launi.me';
@@ -98,9 +99,27 @@ steps:
       test "$(curl -sS -o /dev/null -w '%{http_code}' '${remote}/info/refs?service=git-upload-pack')" = 401
       test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST '${remote}/git-receive-pack')" = 403
       test "$(curl -sS -o /dev/null -w '%{http_code}' '${knot}/.well-known/did.json')" = 403
-      echo "checked-out-$(git rev-parse HEAD)"
+${tools ? `      /usr/local/bin/nix-store --option fallback false --realise ${tools.node} ${tools.bun} ${tools.packages}
+      export PATH=${tools.node}/bin:${tools.bun}/bin:$PATH
+      git init -q russet
+      git -C russet index-pack --stdin < source.pack
+      git -C russet checkout -q --detach "$(cat revision)"
+      test "$(git -C russet rev-parse HEAD)" = "$(cat revision)"
+      cd russet
+      mkdir -p node_modules/.cache/bun
+      tar xzf ${tools.packages} -C node_modules/.cache/bun
+      bun install --cache-dir "$PWD/node_modules/.cache/bun" --offline --frozen-lockfile
+      test -f src/api.ts
+      bun run identities:check
+      bun run tsc --noEmit --incremental --tsbuildinfofile .tsc-cache/tsconfig.tsbuildinfo
+      bun run property
+      bun run build
+      test -s dist/index.html && test -s dist/d.html || exit 1
+      node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js --ignore-pattern 'vision-demo/**' .
+      cd ..
+` : ''}      echo "checked-out-$(git rev-parse HEAD)"
 `);
-  git('-C', 'work', 'add', 'blob', '.tangled/workflows/smoke.yml');
+  git('-C', 'work', 'add', 'blob', '.tangled/workflows/smoke.yml', ...(tools ? ['source.pack', 'revision'] : []));
   git('-C', 'work', '-c', 'user.email=pilot@example.com', '-c', 'user.name=Pilot', 'commit', '-qm', 'Pilot');
   git('-C', 'work', 'push', '-q', remote, 'main');
   expected.commit = git('-C', 'work', 'rev-parse', 'HEAD');
@@ -151,8 +170,9 @@ for (let i = 0; ; i++) {
     });
     break;
   }
-  assert.ok(i < 45 && (!pipeline || ['pending', 'running'].includes(status)), `Spindle: ${status}`);
+  assert.ok(i < (tools ? 390 : 45) && (!pipeline || ['pending', 'running'].includes(status)), `Spindle: ${status}`);
   await sleep(2000);
 }
 console.log('Verified private Spindle workflow for the pushed commit');
+if (initial && tools) console.log('Verified offline Russet interfaces, types, property tests, build and app lint');
 console.log(initial ? 'Created private repository and Pocket record' : 'Recovered account, Pocket record and exact Git commit after reboot');

@@ -11,7 +11,7 @@
     ./disk-config.nix
     ./amp-runner.nix
     ./github-actions-runner.nix
-    ./tangled.nix
+    (import ./tangled.nix { })
     (import ./ingress.nix { address = "100.121.105.37"; interface = "tailscale0"; })
   ];
 

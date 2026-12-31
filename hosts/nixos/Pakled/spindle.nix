@@ -1,4 +1,4 @@
-{ pkgs, spindlePackages, origin, directory, ca }:
+{ pkgs, spindlePackages, guestMemory, origin, directory, ca }:
 
 let
   bin = "${spindlePackages.spindle}/bin/spindle";
@@ -32,7 +32,7 @@ let
   images = pkgs.runCommand "pakled-spindle-images" { } ''
     mkdir -p $out/alpine
     ln -s ${alpine}/{kernel,initrd,store-disk} $out/alpine/
-    ${pkgs.jq}/bin/jq '.networkInterfaces = [] | .memoryMiB = 1536 | .volumes[0].sizeMiB = 2048' \
+    ${pkgs.jq}/bin/jq '.networkInterfaces = [] | .memoryMiB = ${toString guestMemory} | .volumes[0].sizeMiB = 2048' \
       ${alpine}/spec.json > $out/alpine/spec.json
   '';
   shared = {
@@ -101,7 +101,7 @@ in {
       SPINDLE_MICROVM_PIPELINES_DEFAULT_IMAGE = "alpine";
       SPINDLE_MICROVM_PIPELINES_OVERLAY_DIR = "/var/lib/spindle-executor";
       SPINDLE_MICROVM_PIPELINES_SNAPSHOTS = "false";
-      SPINDLE_MICROVM_PIPELINES_MAX_TOTAL_MEMORY_MIB = "2048";
+      SPINDLE_MICROVM_PIPELINES_MAX_TOTAL_MEMORY_MIB = toString (guestMemory + 512);
       SPINDLE_MICROVM_PIPELINES_MAX_TOTAL_VCPUS = "2";
       SPINDLE_MICROVM_PIPELINES_MAX_TOTAL_DISK_MIB = "4096";
     };

@@ -1,4 +1,4 @@
-{ pkgs, callPackage, testers, inputs }:
+{ pkgs, callPackage, testers, inputs, russet ? null }:
 
 let
   inherit (callPackage ../../pkgs/tangled { }) tangled web;
@@ -10,6 +10,9 @@ let
     export NODE_EXTRA_CA_CERTS=/root/ca.crt GIT_SSL_CAINFO=/root/ca.crt
     export WEB_ROOT=${web} CHROMIUM=${pkgs.chromium}/bin/chromium HOME=/root
     export CI_HELLO=${hello.path}
+    ${pkgs.lib.optionalString (russet != null) ''
+      export RUSSET_TOOLS=${pkgs.lib.escapeShellArg (builtins.toJSON russet)}
+    ''}
     cd /root
     umask 077
     if [ "$1" = create ]; then
@@ -24,7 +27,7 @@ in
 testers.runNixOSTest {
   name = "tangled-services";
   nodes.machine = {
-    imports = [ ./edge.nix ];
+    imports = [ (import ./edge.nix { inherit russet; }) ];
     _module.args.inputs = inputs;
   };
   nodes.client = {
@@ -41,10 +44,23 @@ testers.runNixOSTest {
     environment.systemPackages = [ pkgs.dig ];
   };
   testScript = ''
+    ${pkgs.lib.optionalString (russet != null) ''
+      import os
+      import shutil
+      from pathlib import Path
+      fixture = Path(os.environ["RUSSET_FIXTURE"])
+      shutil.copytree(fixture / "tools", machine.shared_dir / "tools")
+    ''}
     start_all()
     lan.wait_for_unit("network.target")
     lan.succeed("ip route replace 192.0.2.1 via 198.51.100.1")
     client.wait_for_unit("network.target")
+    ${pkgs.lib.optionalString (russet != null) ''
+      client.succeed("mkdir /root/work")
+      for name in ["source.pack", "revision"]:
+          client.copy_from_host(str(fixture / name), "/root/work/" + name)
+      machine.wait_for_unit("ci-cache.service")
+    ''}
     run = "nixos-container run tangled -- "
     for phase in ["create", "restore"]:
         machine.wait_for_unit("container@tangled.service")
@@ -85,7 +101,7 @@ testers.runNixOSTest {
         machine.wait_until_succeeds(run + "journalctl -b -u spindle-executor | grep 'connected to mill'", timeout=60)
         client.succeed("curl -fsS --cacert /root/ca.crt https://mill.jj.launi.me/xrpc/org.tangled.spindle.describeSpindle | grep -F did:web:mill.jj.launi.me")
         assert client.succeed(curl + "https://mill.jj.launi.me/mill") == "403"
-        print(client.succeed("${check} " + phase, timeout=240))
+        print(client.succeed("${check} " + phase, timeout=${if russet == null then "240" else "900"}))
         if phase == "create":
             machine.shutdown()
             machine.start()

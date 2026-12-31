@@ -1,9 +1,14 @@
-{ pkgs, ... }:
+{ russet }:
+{ lib, pkgs, ... }:
 
 # eth1 represents traffic already admitted by Tailscale; eth2 is the LAN.
 {
   imports = [
-    ../../hosts/nixos/Pakled/tangled.nix
+    (import ../../hosts/nixos/Pakled/tangled.nix (lib.optionalAttrs (russet != null) {
+      extraRoots = builtins.attrValues russet;
+      extraSources = [ "file:///srv/ci-tools" ];
+      guestMemory = 4096;
+    }))
     (import ../../hosts/nixos/Pakled/ingress.nix {
       address = "192.0.2.1";
       interface = "eth1";
@@ -11,7 +16,10 @@
     })
   ];
   services.tangledIngress.enable = true;
-  virtualisation = { memorySize = 5120; cores = 3; diskSize = 6144; vlans = [ 1 2 ]; };
+  systemd.services.ci-cache.serviceConfig.BindReadOnlyPaths = lib.mkIf (russet != null) [
+    "/tmp/shared/tools:/srv/ci-tools"
+  ];
+  virtualisation = { memorySize = if russet == null then 5120 else 7168; cores = 3; diskSize = 6144; vlans = [ 1 2 ]; };
   networking.interfaces.eth1.ipv4.addresses = [ { address = "192.0.2.1"; prefixLength = 24; } ];
   networking.interfaces.eth2.ipv4.addresses = [ { address = "198.51.100.1"; prefixLength = 24; } ];
 

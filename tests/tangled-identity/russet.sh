@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Run from the nix checkout with a reviewed Git pack and its tip commit.
+# Keep private source outside the flake, Nix store and cache.
+set -euo pipefail
+source_pack=$(realpath "${1:?expected a Russet Git pack}")
+revision=${2:?expected a full Russet commit ID}
+[[ $revision =~ ^[a-f0-9]{40}$ ]]
+export RUSSET_FIXTURE
+RUSSET_FIXTURE=$(mktemp -d)
+trap 'chmod -R u+w "$RUSSET_FIXTURE" && rm -rf "$RUSSET_FIXTURE"' EXIT
+
+# Runtime paths from Russet's devenv.lock, not the host nixpkgs revision.
+export node=/nix/store/3kfmdqn711fqcc2y1qnjssancqf7b36l-nodejs-24.22.2
+export bun=/nix/store/0gk371kgjyv7s0az07hxjrl8g9k0pf3m-bun-1.4.4
+(
+  cd "$RUSSET_FIXTURE"
+  cp "$source_pack" source.pack
+  git init -q --bare mirror
+  git -C mirror index-pack --stdin < source.pack
+  git -C mirror cat-file commit "$revision" > headers
+  sed -n '/^$/q; s/^parent //p' headers > mirror/shallow
+  git -C mirror fsck --connectivity-only "$revision"
+  echo "$revision" > revision
+  for file in package.json bun.lock bunfig.toml; do
+    git -C mirror cat-file blob "$revision:$file" > "$file"
+  done
+  sha256sum -c <<'EOF'
+bfbe11a162e67a945d2dfd3314ded92aa6b095ca8e616dc1895440b24b3954e9  package.json
+3b811d694ba8ba5537c5ff82fbce30b0711df3b779ae6bc4c59bdde7ac1005e9  bun.lock
+e1fd61b7505e8bf30a45b8fccabed4cadff05d66c7bdd72d3bad89cc2a682fc4  bunfig.toml
+EOF
+  nix-store --realise "$bun" --option substituters https://cache.nixos.org
+  env -i HOME="$PWD" PATH="$bun/bin" "$bun/bin/bun" install --ignore-scripts --frozen-lockfile
+  # Bun's package index symlinks point into this disposable home. A frozen
+  # install uses the versioned directories directly.
+  find .bun/install/cache -type l -delete
+  tar -C .bun/install/cache --sort=name --mtime=@1 --owner=0 --group=0 -cf - . | gzip -1n > packages.tar.gz
+  store="local?root=$PWD/staging"
+  nix store add-file --store "$store" packages.tar.gz > packages.path
+  nix copy --from "$store" --to "file://$PWD/tools?compression=none" "$(cat packages.path)"
+  # Preserve upstream signatures even when the build host has local builds.
+  nix copy --from https://cache.nixos.org --to "file://$PWD/tools?compression=zstd" "$node" "$bun"
+  nix store verify --store "file://$PWD/tools" --all --sigs-needed 1
+)
+export packages
+packages=$(cat "$RUSSET_FIXTURE/packages.path")
+driver=$(nix build --no-link --print-out-paths --impure --expr '
+  let
+    inherit (builtins.getFlake (toString ./.)) inputs;
+    pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
+  in (pkgs.callPackage ./tests/tangled-identity/services.nix {
+    inherit inputs;
+    russet = pkgs.lib.genAttrs [ "node" "bun" "packages" ] builtins.getEnv;
+  }).driver')
+cd "$RUSSET_FIXTURE"
+"$driver/bin/nixos-test-driver"

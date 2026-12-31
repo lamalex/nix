@@ -1,4 +1,4 @@
-{ pkgs, lib, spindlePackages, ... }:
+{ pkgs, lib, spindlePackages, guestMemory, ... }:
 
 let
   packages = ../../../pkgs/tangled;
@@ -35,7 +35,7 @@ let
       }
     }
   '');
-  services = (import ./spindle.nix { inherit pkgs spindlePackages origin directory ca; }) // {
+  services = (import ./spindle.nix { inherit pkgs spindlePackages guestMemory origin directory ca; }) // {
     plc = {
       after = [ "postgresql-setup.service" ];
       requires = [ "postgresql-setup.service" ];

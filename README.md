@@ -292,6 +292,37 @@ on a private interface after restricting TCP 5050 to enrolled readers. The
 static HTTP listener relies on the overlay for encryption and authentication.
 The test network models that boundary without changing Tailscale policy.
 
+#### Russet offline CI rehearsal
+
+On an x86-64 Linux builder with nested KVM, run the opt-in pilot from this
+checkout. Use a private, disk-backed temporary directory outside the flake.
+Use a reviewed Russet checkout with all immediate parents available. The
+interface check compares committed files against every parent before generation.
+
+```sh
+(
+  set -eo pipefail
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  tip=$(git -C ../russet rev-parse HEAD)
+  git -C ../russet rev-list --objects --no-object-names --no-walk "$tip" "$tip^@" |
+    git -C ../russet pack-objects --stdout > "$scratch/source.pack"
+  bash tests/tangled-identity/russet.sh "$scratch/source.pack" "$tip"
+)
+```
+
+The [preparation script](tests/tangled-identity/russet.sh) checks the three
+reviewed install inputs, fetches public dependencies with lifecycle scripts
+disabled, and exports a content-addressed Bun cache plus signed Node and Bun
+closures. Review the hashes and the two paths from `devenv.lock` together
+when updating dependencies. Only the disposable private repository receives
+the source pack at runtime. Spindle checks out a test commit containing the
+pack and workflow. The 4 GiB guest checks out the original Russet commit
+inside it, installs offline from the frozen lock, checks Harmon interfaces
+and TypeScript, runs the property tests, builds both web entries and lints
+the app excluding `vision-demo`. The pack compensates for Spindle's shallow
+checkout in this rehearsal. It does not migrate Russet or replace GitHub checks.
+
 #### Tailnet gateway (enabled on Pakled)
 
 Pakled starts both listeners at boot once enrolled. On a replacement host,
