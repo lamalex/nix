@@ -3,7 +3,6 @@ import { randomBytes, createECDH } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { once } from 'node:events';
-import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { metadata, login } from './oauth.mjs';
 import { putPocketRecord, readPocketRecord } from '#lib/api/pocket.ts';
@@ -43,6 +42,7 @@ const accounts = ['alice', 'bob'].map(name => ({
   handle: `${name}.${hostname}`, email: `${name}@example.com`, password: secret(),
 }));
 const pocket = 'http://127.0.0.1:3001';
+const hydrant = 'http://127.0.0.1:3002';
 const bobbin = 'http://127.0.0.1:8090';
 const knot = 'http://127.0.0.1:5555';
 const masterKey = randomBytes(32).toString('base64');
@@ -61,17 +61,6 @@ function git(args, token) {
 }
 
 for (const initial of [true, false]) {
-  // Slingshot fixture behind Bobbin, populated from the private PLC documents.
-  const docs = new Map();
-  const resolver = createServer((req, res) => {
-    const url = new URL(req.url, directory);
-    const did = url.searchParams.get('identifier');
-    if (url.pathname !== '/xrpc/blue.microcosm.identity.resolveMiniDoc' || !docs.has(did)) {
-      return res.writeHead(404).end();
-    }
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(docs.get(did)));
-  });
   const children = [];
   async function start(exe, args, env, health) {
     const child = spawn(exe, args, { env: { ...process.env, ...env }, stdio: 'inherit' });
@@ -101,28 +90,6 @@ for (const initial of [true, false]) {
       assert.notEqual(accounts[0].did, accounts[1].did);
       console.log('Invite enforcement and two independent PLC registrations passed');
     }
-    for (const { handle, password, did } of accounts) {
-      const session = await rpc('createSession', { identifier: handle, password });
-      assert.equal(session.did, did);
-      const doc = await fetch(`${directory}/${did}`).then(r => r.json());
-      assert.equal(doc.id, did);
-      assert.ok(doc.alsoKnownAs.includes(`at://${handle}`));
-      assert.equal(doc.service.find(s => s.id === '#atproto_pds').serviceEndpoint, `https://${hostname}`);
-      docs.set(did, { did, handle, pds: `https://${hostname}`,
-        signing_key: doc.verificationMethod.find(m => m.id === `${did}#atproto`).publicKeyMultibase });
-    }
-    console.log(`Both sessions and DID documents verified ${initial ? 'before' : 'after'} restart`);
-    resolver.listen(3002, '127.0.0.1');
-    await once(resolver, 'listening');
-    await start('bobbin', [], {
-      BOBBIN_BIND: '127.0.0.1:8090', BOBBIN_SERVICE_DID: 'did:web:index.git.example.org',
-      BOBBIN_SLINGSHOT_URL: 'http://127.0.0.1:3002', BOBBIN_POCKET_URL: pocket,
-      BOBBIN_POCKET_SERVICE_DID: 'did:web:git.example.org', BOBBIN_VIEWER_ORIGINS: metadata.client_uri,
-      BOBBIN_LOG: 'error',
-    }, `${bobbin}/xrpc/org.tangled.bobbin.getCoverage`);
-    await start('pocket', ['--db', 'pocket.sqlite', '--addr', '127.0.0.1:3001',
-      '--domain', 'pocket.example.org', '--minidoc-url', `${bobbin}/xrpc/blue.microcosm.identity.resolveMiniDoc`],
-      {}, `${pocket}/.well-known/did.json`);
     await start('knot-server', [], {
       KNOT_HOSTNAME: 'knot.example.org', KNOT_ADMINS: accounts[0].did, KNOT_CONTACT_EMAIL: 'admin@example.org',
       KNOT_LISTEN_ADDR: '127.0.0.1:5555', KNOT_SSH_LISTEN_ADDR: '127.0.0.1:2222',
@@ -136,6 +103,63 @@ for (const initial of [true, false]) {
       // Only for the loopback-only build sandbox: the PLC has no external address or TLS.
       KNOT_PLC_DIRECTORY: directory, KNOT_HTTP_REQUIRE_HTTPS: 'false', KNOT_HTTP_BLOCK_PRIVATE_ADDRESSES: 'false',
     }, `${knot}/xrpc/_health`);
+    await start('hydrant', [], {
+      HYDRANT_API_BIND: '127.0.0.1:3002', HYDRANT_DATABASE_PATH: `${process.cwd()}/hydrant.db`,
+      // Index shared account records only. Knot's private repositories aren't on this feed.
+      HYDRANT_PLC_URL: directory, HYDRANT_RELAY_HOSTS: `pds::${pds}`,
+      HYDRANT_CRAWLER_URLS: `list_repos::${pds}`,
+      HYDRANT_ALLOW_PRIVATE_NETWORKS: 'true', HYDRANT_VERIFY_SIGNATURES: 'full',
+      HYDRANT_FILTER_COLLECTIONS: 'org.tangled.*', HYDRANT_API_TCP_MANAGEMENT: 'true', RUST_LOG: 'warn',
+    }, `${hydrant}/health`);
+    await start('bobbin', [], {
+      BOBBIN_BIND: '127.0.0.1:8090', BOBBIN_SERVICE_DID: 'did:web:index.git.example.org',
+      BOBBIN_SLINGSHOT_URL: hydrant, BOBBIN_HYDRANT_URL: hydrant, BOBBIN_POCKET_URL: pocket,
+      BOBBIN_POCKET_SERVICE_DID: 'did:web:git.example.org', BOBBIN_VIEWER_ORIGINS: metadata.client_uri,
+      BOBBIN_LOG: 'warn',
+    }, `${bobbin}/xrpc/org.tangled.bobbin.getCoverage`);
+    // Hydrant staggers subscriptions and starts at the live tail on first boot.
+    // Its HTTP health endpoint can answer before it is listening to the PDS.
+    const feed = `${hydrant}/firehose/sources`;
+    for (let i = 0; ; i++) {
+      const sources = await fetch(feed).then(r => r.json());
+      if (sources.length === 1 && sources[0].url === `${pds}/` && sources[0].stats?.last_connected_at) break;
+      assert.ok(i < 100, `PDS feed did not connect: ${JSON.stringify(sources)}`);
+      await sleep(100);
+    }
+    for (const { handle, password, did } of accounts) {
+      const session = await rpc('createSession', { identifier: handle, password });
+      assert.equal(session.did, did);
+      const doc = await fetch(`${directory}/${did}`).then(r => r.json());
+      assert.equal(doc.id, did);
+      assert.ok(doc.alsoKnownAs.includes(`at://${handle}`));
+      assert.equal(doc.service.find(s => s.id === '#atproto_pds').serviceEndpoint, pds);
+      const mini = await fetch(`${bobbin}/xrpc/blue.microcosm.identity.resolveMiniDoc?identifier=${did}`).then(r => r.json());
+      assert.equal(mini.did, did, JSON.stringify(mini));
+      assert.equal(mini.handle, handle);
+      assert.equal(new URL(mini.pds).origin, pds);
+      assert.equal(mini.signing_key, doc.verificationMethod.find(m => m.id === `${did}#atproto`).publicKeyMultibase);
+      if (did === accounts[0].did) {
+        // Only this synthetic profile belongs on the shared feed. The declaration stays in Pocket.
+        const profile = { $type: 'org.tangled.actor.profile', description: initial ? 'Pilot' : 'Updated pilot' };
+        const write = await fetch(`${pds}/xrpc/com.atproto.repo.putRecord`, {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${session.accessJwt}` },
+          body: JSON.stringify({ repo: did, collection: profile.$type, rkey: 'self', record: profile }),
+        });
+        assert.equal(write.status, 200);
+        const { uri, cid } = await write.json();
+        const query = new URLSearchParams({ uri, cid });
+        const settled = await fetch(`${bobbin}/xrpc/org.tangled.bobbin.awaitRecord?${query}`).then(r => r.json());
+        assert.equal(settled.status, 'indexed', JSON.stringify(settled));
+        assert.equal(settled.cid, cid);
+        const indexed = await fetch(`${bobbin}/xrpc/org.tangled.actor.getProfile?actor=${uri}`).then(r => r.json());
+        assert.equal(indexed.value.description, profile.description);
+        console.log(`Bobbin indexed the signed profile ${initial ? 'creation' : 'update'} via Hydrant`);
+      }
+    }
+    console.log(`Both sessions and Slingshot MiniDocs verified ${initial ? 'before' : 'after'} restart`);
+    await start('pocket', ['--db', 'pocket.sqlite', '--addr', '127.0.0.1:3001',
+      '--domain', 'pocket.example.org', '--minidoc-url', `${bobbin}/xrpc/blue.microcosm.identity.resolveMiniDoc`],
+      {}, `${pocket}/.well-known/did.json`);
     const { client: alice, knotToken } = await login(pds, `https://${hostname}`, accounts[0], bobbin);
     if (initial) {
       assert.equal(await readPocketRecord(alice, collection, rkey), null);
@@ -178,7 +202,6 @@ for (const initial of [true, false]) {
     assert.equal((await publicRecord.json()).error, 'RecordNotFound');
     console.log(`Private declaration verified in Pocket only; cross-account read denied ${initial ? 'before' : 'after'} restart`);
   } finally {
-    resolver.close();
     for (const child of children.reverse()) {
       if (child.exitCode !== null || child.signalCode) continue;
       const exited = once(child, 'exit');
