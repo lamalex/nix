@@ -116,38 +116,31 @@ Reopen Rex afterward so its app and server use the restored version. Retain old
 system generations for rollback; Rex settings and session data are not rolled
 back by Nix.
 
-## NixOS installers
+## Genesis installer
 
-Build a host's x86_64 installer ISO through Determinate Nix's native Linux
-builder:
+Genesis is one live USB image for installing any NixOS host here. Build it
+through Determinate Nix's native Linux builder:
 
 ```sh
-nix build path:$PWD#packages.x86_64-linux.pakled-iso  # or tellar-iso
+nix build path:$PWD#packages.x86_64-linux.genesis-iso
 ```
 
-The ISO is written under `result/iso/`. Boot it on the host, connect Ethernet,
-and run `install-pakled` or `install-tellar`.
+The ISO is written under `result/iso/`. Boot it, connect Ethernet, and run
+`install-host Tellar` (or another host). Add `--github` to install the current
+`main` instead of the flake copied into the image, which is as old as the image.
 
 To work on the live system remotely first, run `join-tailnet` at its console
 and open the login link or QR code. It joins as an ephemeral `tag:installer`
 node named `genesis`, which leaves the tailnet after shutdown. Only the owner
 can reach it, with `ssh nixos@genesis` (your 1Password keys) or
-`rex --server genesis`. From there you can also install
-the current `main` without reflashing:
+`rex --server genesis`. The live system's SSH host key is new on every boot,
+so check its fingerprint on the console the first time.
 
-```sh
-sudo nix run github:nix-community/disko -- --mode disko --flake github:lamalex/nix#Tellar
-sudo nixos-install --flake github:lamalex/nix#Tellar --no-root-passwd
-```
-
-The live system's SSH host key is new on every boot, so check its fingerprint
-on the console the first time.
-
-The command erases the disk named in the host's `disk-config.nix`. It refuses
-a missing or USB-backed disk and requires typing the device name to confirm.
-It installs the console-only configuration, copies this flake to
-`~/Code/nix`, and prompts for the `alexlauni` console password. SSH
-public-key login is preconfigured.
+`install-host` erases the disk named in the host's `disk-config.nix`. It
+refuses a missing or USB-backed disk and requires typing the device name to
+confirm. It then installs the host, copies this flake to `~/Code/nix`, and
+prompts for the `alexlauni` console password. SSH public-key login is
+preconfigured.
 
 After the first boot, join Pakled to the tailnet interactively:
 

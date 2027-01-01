@@ -105,18 +105,6 @@
           })
         ];
       };
-
-      # A bootable USB image that erases the host's disk and installs it.
-      mkInstaller = hostName: nixpkgs.lib.nixosSystem {
-        system = "x86_64-linux";
-        # The live user gets the same SSH keys and post-quantum settings.
-        specialArgs = { inherit inputs self hostName; username = "nixos"; };
-        modules = [
-          inputs.determinate.nixosModules.default
-          "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal-combined.nix"
-          ./hosts/nixos/installer.nix
-        ];
-      };
     in
     {
       darwinConfigurations = nixpkgs.lib.genAttrs darwinHosts mkDarwinConfiguration;
@@ -164,8 +152,17 @@
           ];
         };
 
-        pakled-installer = mkInstaller "Pakled";
-        tellar-installer = mkInstaller "Tellar";
+        # Genesis: a live USB system that installs any host above.
+        genesis = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          # The live user gets the same SSH keys and post-quantum settings.
+          specialArgs = { inherit inputs self; username = "nixos"; };
+          modules = [
+            inputs.determinate.nixosModules.default
+            "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal-combined.nix"
+            ./hosts/nixos/genesis.nix
+          ];
+        };
       };
 
       packages = {
@@ -179,10 +176,8 @@
         };
 
         x86_64-linux.tailnet = nixpkgs.legacyPackages.x86_64-linux.callPackage ./pkgs/tailnet { };
-        x86_64-linux.pakled-iso =
-          self.nixosConfigurations.pakled-installer.config.system.build.isoImage;
-        x86_64-linux.tellar-iso =
-          self.nixosConfigurations.tellar-installer.config.system.build.isoImage;
+        x86_64-linux.genesis-iso =
+          self.nixosConfigurations.genesis.config.system.build.isoImage;
       };
     };
 }
