@@ -50,6 +50,14 @@
         config.allowUnfree = true;
       };
 
+      # The Rex flake unpacks its tarball into the build directory itself, and
+      # stdenv then chmods that whole directory. On macOS's Linux builder the
+      # directory also holds a builder.json the build user doesn't own, so the
+      # chmod fails. Rex never writes to its source, so skip that step.
+      linuxRex = inputs.rex.packages.x86_64-linux.rex.overrideAttrs {
+        dontMakeSourcesWritable = true;
+      };
+
       # Every directory under hosts/darwin is a host; its name becomes the host name.
       darwinHosts = builtins.attrNames (
         nixpkgs.lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./hosts/darwin)
@@ -131,7 +139,12 @@
             inputs.determinate.nixosModules.default
             disko.nixosModules.disko
             home-manager.nixosModules.home-manager
-            { home-manager.sharedModules = [ inputs.rex.homeManagerModules.default ]; }
+            {
+              home-manager.sharedModules = [
+                inputs.rex.homeManagerModules.default
+                { programs.rex.package = linuxRex; }
+              ];
+            }
             ./hosts/nixos/Pakled
           ];
         };
@@ -147,7 +160,12 @@
             inputs.determinate.nixosModules.default
             disko.nixosModules.disko
             home-manager.nixosModules.home-manager
-            { home-manager.sharedModules = [ inputs.rex.homeManagerModules.default ]; }
+            {
+              home-manager.sharedModules = [
+                inputs.rex.homeManagerModules.default
+                { programs.rex.package = linuxRex; }
+              ];
+            }
             ./hosts/nixos/Tellar
           ];
         };
@@ -161,6 +179,7 @@
             inputs.determinate.nixosModules.default
             "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal-combined.nix"
             ./hosts/nixos/genesis.nix
+            { services.rex.package = linuxRex; }
           ];
         };
       };
