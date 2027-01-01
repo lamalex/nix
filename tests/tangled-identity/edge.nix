@@ -21,9 +21,9 @@
     })
   ];
   services.tangledIngress.enable = true;
-  # Nested KVM runs the build, lint and Temporal suites in one offline guest.
+  # Nested KVM runs all six integration shards sequentially after the build.
   containers.tangled.config = lib.mkIf (russet != null) {
-    systemd.services.spindle-executor.environment.SPINDLE_MICROVM_PIPELINES_WORKFLOW_TIMEOUT = "12m";
+    systemd.services.spindle-executor.environment.SPINDLE_MICROVM_PIPELINES_WORKFLOW_TIMEOUT = "45m";
   };
   systemd.services.ci-cache.serviceConfig.BindReadOnlyPaths = lib.mkIf (russet != null) [
     "/tmp/shared/tools:/srv/ci-tools"

@@ -99,8 +99,8 @@ steps:
       test "$(curl -sS -o /dev/null -w '%{http_code}' '${remote}/info/refs?service=git-upload-pack')" = 401
       test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST '${remote}/git-receive-pack')" = 403
       test "$(curl -sS -o /dev/null -w '%{http_code}' '${knot}/.well-known/did.json')" = 403
-${tools ? `      /usr/local/bin/nix-store --option fallback false --realise ${tools.node} ${tools.bun} ${tools.packages} ${tools.temporal}
-      export PATH=${tools.node}/bin:${tools.bun}/bin:$PATH
+${tools ? `      /usr/local/bin/nix-store --option fallback false --realise ${Object.values(tools).join(' ')}
+      export PATH=${tools.node}/bin:${tools.bun}/bin:${tools.postgres}/bin:${tools.temporalCli}/bin:$PATH
       git init -q russet
       git -C russet index-pack --stdin < source.pack
       git -C russet checkout -q --detach "$(cat revision)"
@@ -124,10 +124,11 @@ ${tools ? `      /usr/local/bin/nix-store --option fallback false --realise ${to
       printf '%s\\n' '#!/bin/sh' 'exec /nix/store/r3hvhzl5fxhrgn0rfy5g7rda17702pj4-glibc-2.44-57/lib/ld-linux-x86-64.so.2 "$TMPDIR/temporal-test-server" "$@"' > "$server"
       chmod 700 "$server"
       bun run tsx --test --test-concurrency=4 tests/workflows.test.ts tests/domain.test.ts tests/wallet.test.ts tests/providers.test.ts tests/orders.test.ts tests/experiments.test.ts tests/stripe.test.ts tests/completeness.test.ts tests/increase.test.ts tests/checkout.test.ts tests/rate-limits.test.ts tests/recovery.test.ts tests/recurring.test.ts tests/recurring-slo.test.ts tests/cheques.test.ts tests/migrate.test.ts
+      bash ../postgres.sh
       cd ..
 ` : ''}      echo "checked-out-$(git rev-parse HEAD)"
 `);
-  git('-C', 'work', 'add', 'blob', '.tangled/workflows/smoke.yml', ...(tools ? ['source.pack', 'revision'] : []));
+  git('-C', 'work', 'add', 'blob', '.tangled/workflows/smoke.yml', ...(tools ? ['source.pack', 'revision', 'postgres.sh'] : []));
   git('-C', 'work', '-c', 'user.email=pilot@example.com', '-c', 'user.name=Pilot', 'commit', '-qm', 'Pilot');
   git('-C', 'work', 'push', '-q', remote, 'main');
   expected.commit = git('-C', 'work', 'rev-parse', 'HEAD');
@@ -160,7 +161,7 @@ for (let i = 0; ; i++) {
   const { pipelines } = await response.json();
   const pipeline = pipelines.find(p => p.commit === expected.commit);
   const status = pipeline?.workflows[0].status;
-  if (status === 'success') {
+  if (status === 'success' || (tools && status === 'failed')) {
     const logs = 'org.tangled.ci.subscribePipelineLogs';
     const socket = new WebSocket(`wss://mill.jj.launi.me/xrpc/${logs}?repo=${repo}&pipeline=${pipeline.id}`,
       ['tangled.token', await repoToken(logs)]);
@@ -168,6 +169,12 @@ for (let i = 0; ; i++) {
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => socket.close(), 15000);
       socket.onmessage = ({ data }) => {
+        if (status === 'failed') {
+          // Report only known markers, never forward raw private workflow logs.
+          const markers = Buffer.from(data).toString().match(/(?:Starting|Passed) [a-z-]+\.sh|deadlock detected|listener startup must not connect to Temporal|no review|no space left on device|out of memory|ERR_ASSERTION|ETIMEDOUT/gi);
+          if (markers) console.error(markers.join('; '));
+          return;
+        }
         if (Buffer.from(data).includes(`checked-out-${expected.commit}`)) {
           resolve();
           socket.close();
@@ -175,14 +182,14 @@ for (let i = 0; ; i++) {
       };
       socket.onclose = () => {
         clearTimeout(timeout);
-        reject(new Error('Missing guest output in private log replay'));
+        reject(new Error(status === 'failed' ? 'Spindle: failed' : 'Missing guest output in private log replay'));
       };
     });
     break;
   }
-  assert.ok(i < (tools ? 390 : 45) && (!pipeline || ['pending', 'running'].includes(status)), `Spindle: ${status}`);
+  assert.ok(i < (tools ? 1400 : 45) && (!pipeline || ['pending', 'running'].includes(status)), `Spindle: ${status}`);
   await sleep(2000);
 }
 console.log('Verified private Spindle workflow for the pushed commit');
-if (initial && tools) console.log('Verified offline Russet interfaces, types, property tests, build, app lint, unit and Temporal workflow tests');
+if (initial && tools) console.log('Verified offline Russet build, lint, unit, workflow and PostgreSQL integration checks');
 console.log(initial ? 'Created private repository and Pocket record' : 'Recovered account, Pocket record and exact Git commit after reboot');

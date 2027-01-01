@@ -57,6 +57,7 @@ testers.runNixOSTest {
     client.wait_for_unit("network.target")
     ${pkgs.lib.optionalString (russet != null) ''
       client.succeed("mkdir /root/work")
+      client.copy_from_host("${./russet-postgres.sh}", "/root/work/postgres.sh")
       for name in ["source.pack", "revision"]:
           client.copy_from_host(str(fixture / name), "/root/work/" + name)
       machine.wait_for_unit("ci-cache.service")
@@ -105,7 +106,7 @@ testers.runNixOSTest {
         assert client.succeed(curl + mill) == "401"
         assert client.succeed(curl + "-X POST " + mill) == "403"
         assert client.succeed(curl + mill + "/other") == "403"
-        print(client.succeed("${check} " + phase, timeout=${if russet == null then "240" else "900"}))
+        print(client.succeed("${check} " + phase, timeout=${if russet == null then "240" else "3000"}))
         if phase == "create":
             machine.shutdown()
             machine.start()

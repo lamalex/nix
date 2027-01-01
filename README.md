@@ -312,20 +312,34 @@ interface check compares committed files against every parent before generation.
 ```
 
 The [preparation script](tests/tangled-identity/russet.sh) checks the three
-reviewed install inputs and fetches public dependencies with lifecycle scripts
+reviewed install inputs and `.github/workflows/ci.yml` against pinned hashes.
+It fetches public dependencies with lifecycle scripts
 disabled. It checks the Temporal time-skipping server archive against the
 [1.42.0 release](https://github.com/temporalio/sdk-java/releases/tag/v1.42.0)
-digest before caching it alongside the Bun packages and signed Node and Bun
-closures. When updating `devenv.lock` or `bun.lock`, review the install hashes,
+digest before caching it alongside the Bun packages and signed Node, Bun,
+PostgreSQL 17 and Temporal CLI closures. When updating dependencies or CI,
+review the shard commands and checkout guard, install hashes,
 runtime paths, Node's glibc loader and the Temporal SDK cache filename together.
 
 The disposable private repository receives the source pack at runtime to
 compensate for Spindle's shallow checkout. The 4 GiB guest checks out the
 original commit, installs offline, checks Harmon interfaces and TypeScript,
 runs property tests, builds both web entries and lints the app excluding
-`vision-demo`. It then runs Russet's unit and workflow tests with Temporal
-on loopback. Only this nested VM rehearsal raises the workflow timeout to
-12 minutes. It does not migrate Russet or replace GitHub checks.
+`vision-demo`. It then runs Russet's unit and workflow tests with Temporal's
+time-skipping server on loopback.
+
+The [integration runner](tests/tangled-identity/russet-postgres.sh) runs the
+six integration shards from that revision's CI matrix sequentially. Each
+shard gets a fresh PostgreSQL cluster, Temporal development server, API,
+worker and dispatcher. The guest runs core and wallet-and-orders test files
+one at a time, keeping concurrency within each test and all deadlines intact.
+It runs the isolation file from wallet-and-orders separately with fresh
+PostgreSQL and its own API, without Temporal or a dispatcher draining the outbox.
+The split shard also checks checkout permissions as
+a non-owner and runs database properties against a separate database. Trust
+authentication and disabled durability are only for this disposable guest.
+Only the nested rehearsal raises the workflow timeout to 45 minutes. It
+does not migrate Russet or replace GitHub checks.
 
 #### Tailnet gateway (enabled on Pakled)
 
