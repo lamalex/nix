@@ -128,6 +128,21 @@ nix build path:$PWD#packages.x86_64-linux.pakled-iso  # or tellar-iso
 The ISO is written under `result/iso/`. Boot it on the host, connect Ethernet,
 and run `install-pakled` or `install-tellar`.
 
+To work on the live system remotely first, run `join-tailnet` at its console
+and open the login link or QR code. It joins as an ephemeral `tag:installer`
+node named `genesis`, which leaves the tailnet after shutdown. Only the owner
+can reach it, with `ssh nixos@genesis` (your 1Password keys) or
+`rex --server genesis`. From there you can also install
+the current `main` without reflashing:
+
+```sh
+sudo nix run github:nix-community/disko -- --mode disko --flake github:lamalex/nix#Tellar
+sudo nixos-install --flake github:lamalex/nix#Tellar --no-root-passwd
+```
+
+The live system's SSH host key is new on every boot, so check its fingerprint
+on the console the first time.
+
 The command erases the disk named in the host's `disk-config.nix`. It refuses
 a missing or USB-backed disk and requires typing the device name to confirm.
 It installs the console-only configuration, copies this flake to

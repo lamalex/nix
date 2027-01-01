@@ -109,7 +109,8 @@
       # A bootable USB image that erases the host's disk and installs it.
       mkInstaller = hostName: nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
-        specialArgs = { inherit inputs self hostName; };
+        # The live user gets the same SSH keys and post-quantum settings.
+        specialArgs = { inherit inputs self hostName; username = "nixos"; };
         modules = [
           inputs.determinate.nixosModules.default
           "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal-combined.nix"

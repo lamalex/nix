@@ -1,7 +1,9 @@
 let
   owner = "lamalex@github";
   executor = "tag:spindle-executor";
-  tags = [ "tag:ci-runner" "tag:ecs-runner" "tag:github-actions-ci" "tag:retired" ];
+  # Live USB systems, joined with `join-tailnet`. They reach nothing.
+  installer = "tag:installer";
+  tags = [ "tag:ci-runner" "tag:ecs-runner" "tag:github-actions-ci" "tag:retired" installer ];
   rex = [ "rex-pakled" "rex-pakled-v6" "rex-tellar" "rex-tellar-v6" "rubicuniii-rex" "rubicuniii-rex-v6" ];
   tcp = [ "pakled:22" "pakled-v6:22" "pakled:443" "pakled:53" ]
     ++ map (host: "${host}:443") rex;
@@ -42,6 +44,8 @@ in
       # Tellar: the mill, Knot checkouts and split DNS on Pakled, nothing else.
       { src = [ executor ]; dst = [ "pakled" ]; ip = [ "tcp:443" "tcp:53" "udp:53" ]; }
       { src = [ owner ]; dst = [ executor ]; ip = [ "tcp:22" ]; }
+      # SSH and Rex (Tailscale Serve on 7297) on live installers.
+      { src = [ owner ]; dst = [ installer ]; ip = [ "tcp:22" "tcp:7297" ]; }
     ];
     tests = [
       { src = owner; proto = "tcp"; accept = tcp; deny = [ "pakled:8080" "pakled-v6:443" ]; }

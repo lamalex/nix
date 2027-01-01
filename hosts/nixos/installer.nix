@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -54,8 +55,50 @@ let
       echo "${hostName} is installed. Remove the USB drive, then reboot."
     '';
   };
+  # One login puts the live system on the tailnet as an ephemeral, tagged
+  # node. --qr shows the login link as a QR code for a phone.
+  join = pkgs.writeShellApplication {
+    name = "join-tailnet";
+    runtimeInputs = [ config.services.tailscale.package ];
+    text = ''
+      sudo tailscale up --advertise-tags=tag:installer --qr "$@"
+      echo "Reach this system as $(tailscale status --json | ${lib.getExe pkgs.jq} -r .Self.DNSName):"
+      echo "  ssh nixos@genesis   or   rex --server genesis"
+    '';
+  };
 in
 {
+  imports = [
+    ./ssh.nix
+    inputs.rex.nixosModules.default
+  ];
+
+  # Genesis: a planet made in a day that did not last, like this system.
+  networking.hostName = "genesis";
+
+  # Keep node state in memory: the node is ephemeral and leaves the tailnet
+  # after shutdown. No auth key is baked into the image.
+  services.tailscale = {
+    enable = true;
+    extraDaemonFlags = [ "--state=mem:" ];
+  };
+
+  # Terminals for the live user, through this node's Tailscale Serve. A tagged
+  # node has no owner, so admit identified callers; the tailnet policy lets
+  # only the owner reach tag:installer.
+  services.rex = {
+    enable = true;
+    user = "nixos";
+    group = "users";
+    tailscaleServe.enable = true;
+    tailnetAllowIdentified = true;
+  };
+
+  services.getty.helpLine = lib.mkAfter ''
+
+    Run `join-tailnet` to reach this system over Tailscale with SSH or Rex.
+  '';
+
   # Work around nixpkgs#550124 when building the ISO through macOS's Linux builder.
   boot.initrd.systemd.contents."/etc/terminfo/l/linux".source =
     lib.mkForce "${pkgs.ncurses}/share/terminfo/l~nix~case~hack~1/linux";
@@ -65,7 +108,7 @@ in
 
   environment = {
     etc.${name}.source = self.outPath;
-    systemPackages = [ install ];
+    systemPackages = [ install join ];
   };
 
   isoImage.volumeID = lib.toUpper hostName;
