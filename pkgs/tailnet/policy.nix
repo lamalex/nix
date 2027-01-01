@@ -4,7 +4,9 @@ let
   # Live USB systems, joined with `join-tailnet`. They reach nothing.
   installer = "tag:installer";
   tags = [ "tag:ci-runner" "tag:ecs-runner" "tag:github-actions-ci" "tag:retired" installer ];
-  rex = [ "rex-pakled" "rex-pakled-v6" "rex-tellar" "rex-tellar-v6" "rubicuniii-rex" "rubicuniii-rex-v6" ];
+  # Add "rex-tellar" "rex-tellar-v6" here and to destinations once Tellar's
+  # Rex has enrolled. Planning fails for a destination that doesn't exist.
+  rex = [ "rex-pakled" "rex-pakled-v6" "rubicuniii-rex" "rubicuniii-rex-v6" ];
   tcp = [ "pakled:22" "pakled-v6:22" "pakled:443" "pakled:53" ]
     ++ map (host: "${host}:443") rex;
   udp = [ "pakled:53" ];
@@ -12,8 +14,7 @@ in
 {
   tailnet = "lamalex.github";
   inherit owner;
-  # Planning fails until every destination is enrolled, including rex-tellar.
-  destinations = [ "pakled" "rex-pakled" "rex-tellar" "rubicuniii-rex" ];
+  destinations = [ "pakled" "rex-pakled" "rubicuniii-rex" ];
   # jj also covers index, knot and plc. Leave the public parent zone alone.
   splitDns = {
     resolver = "pakled";

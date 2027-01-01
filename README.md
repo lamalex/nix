@@ -419,7 +419,8 @@ until both files below exist on Tellar (root, 0600):
 Enroll with `sudo tailscale up --advertise-tags=tag:spindle-executor`. The
 [tailnet policy](pkgs/tailnet/policy.nix) lets that tag reach only Pakled's
 HTTPS and DNS, and lets only the owner SSH to Tellar. Rex enrolls
-`rex-tellar` separately; plan the policy after both exist. Update with
+`rex-tellar` separately; add it to the policy's `rex` list and
+`destinations` once it exists. Update with
 `sudo nixos-rebuild switch --flake github:lamalex/nix#Tellar`.
 
 ### Post-quantum SSH

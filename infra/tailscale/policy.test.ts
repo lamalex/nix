@@ -15,7 +15,7 @@ test.each(['policy', 'dns'])('%s: adopt without writing, reconcile and refuse dr
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
     const path = new URL(req.url).pathname;
     if (path.endsWith('/devices')) return Response.json({ devices:
-      ['pakled', 'rex-pakled', 'rubicuniii-rex', 'rex-tellar'].map((name, i) => ({
+      ['pakled', 'rex-pakled', 'rubicuniii-rex'].map((name, i) => ({
         name, nodeId: `node-${i}`, authorized: true, isExternal: false, user: 'lamalex@github',
         addresses: [i ? `100.64.1.${i}` : address, `fd7a::${i+1}`],
       })),
