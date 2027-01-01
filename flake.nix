@@ -50,12 +50,14 @@
         config.allowUnfree = true;
       };
 
-      # The Rex flake unpacks its tarball into the build directory itself, and
-      # stdenv then chmods that whole directory. On macOS's Linux builder the
-      # directory also holds a builder.json the build user doesn't own, so the
-      # chmod fails. Rex never writes to its source, so skip that step.
+      # The Rex flake unpacks its tarball into the build directory itself
+      # (sourceRoot = "."), and stdenv then chmods its source root. On macOS's
+      # Linux builder the build user doesn't own the build directory or the
+      # builder.json in it, so those chmods fail. Unpack into a directory of
+      # our own instead.
       linuxRex = inputs.rex.packages.x86_64-linux.rex.overrideAttrs {
-        dontMakeSourcesWritable = true;
+        sourceRoot = "source";
+        unpackCmd = ''mkdir source && tar -xzf "$curSrc" -C source'';
       };
 
       # Every directory under hosts/darwin is a host; its name becomes the host name.
