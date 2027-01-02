@@ -98,10 +98,12 @@ in
   networking.hostName = "genesis";
 
   # Keep node state in memory: the node is ephemeral and leaves the tailnet
-  # after shutdown. No auth key is baked into the image.
+  # after shutdown. No auth key is baked into the image. --state=mem: leaves
+  # tailscaled no directory for the HTTPS certificate Serve needs, so name
+  # one; on the live system /var/lib is in RAM too.
   services.tailscale = {
     enable = true;
-    extraDaemonFlags = [ "--state=mem:" ];
+    extraDaemonFlags = [ "--state=mem:" "--statedir=/var/lib/tailscale" ];
   };
 
   # Terminals for the live user, through this node's Tailscale Serve. A tagged
